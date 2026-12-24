@@ -1,0 +1,1319 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRecordId(id) {
+      return id is string && id.size() >= 12 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'islamprince033661@gmail.com';
+    }
+
+    function hasActiveRole(allowedRoles) {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/user_roles/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/user_roles/$(request.auth.uid)).data.active == true &&
+        get(/databases/$(database)/documents/user_roles/$(request.auth.uid)).data.role in allowedRoles;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || hasActiveRole(['admin']);
+    }
+
+    function isModerator() {
+      return isBootstrappedAdmin() || hasActiveRole(['admin', 'moderator']);
+    }
+
+    // --- Domain Validation Helpers (synced verbatim with firebase-blueprint.json) ---
+    function isValidBloodGroup(val) {
+      return val is string && val in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+    }
+
+    function isValidBdMobile(val) {
+      return val is string &&
+        val.size() >= 11 &&
+        val.size() <= 16 &&
+        val.matches('^(?:\\+?88)?01[3-9]\\d{8}$');
+    }
+
+    function isValidEmail(val) {
+      return val is string &&
+        val.size() >= 5 &&
+        val.size() <= 160 &&
+        val.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function canonicalBdMobile(val) {
+      return val.replace('^\\+?88', '');
+    }
+
+    function donorDedupeKeyFor(mobile) {
+      return 'dl_' + hashing.sha256(('rc:donor:' + canonicalBdMobile(mobile)).toUtf8()).toHexString().lower();
+    }
+
+    function requestDedupeKeyFor(mobile, bloodGroup, requiredDate) {
+      return 'rl_' + hashing.sha256(('rc:req:' + canonicalBdMobile(mobile) + '|' + bloodGroup + '|' + requiredDate).toUtf8()).toHexString().lower();
+    }
+
+    function isValidDedupeKey(val, prefix) {
+      return val is string &&
+        val.size() == 67 &&
+        val.matches('^' + prefix + '_[a-f0-9]{64}$');
+    }
+
+    function isLeapYear(y) {
+      return (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0);
+    }
+
+    function isRealCalendarDateParts(y, m, d) {
+      return (m in [1, 3, 5, 7, 8, 10, 12] && d >= 1 && d <= 31) ||
+        (m in [4, 6, 9, 11] && d >= 1 && d <= 30) ||
+        (m == 2 && d >= 1 && d <= (isLeapYear(y) ? 29 : 28));
+    }
+
+    function isRealCalendarDate(val) {
+      return val.matches('^(19|20)\\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$') &&
+        isRealCalendarDateParts(
+          int(val.split('-')[0]),
+          int(val.split('-')[1]),
+          int(val.split('-')[2])
+        );
+    }
+
+    function isValidOptionalDate(val) {
+      return val is string &&
+        (val == '' || (val.size() == 10 && isRealCalendarDate(val)));
+    }
+
+    function isValidRequiredDate(val) {
+      return val is string &&
+        val.size() == 10 &&
+        isRealCalendarDate(val);
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidPublicDonor(data) {
+      return data.keys().hasAll([
+          'displayName',
+          'bloodGroup',
+          'area',
+          'lastDonationDate',
+          'publicPhoneVisible',
+          'publicPhone',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'displayName',
+          'bloodGroup',
+          'area',
+          'lastDonationDate',
+          'publicPhoneVisible',
+          'publicPhone',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 100 &&
+        isValidBloodGroup(data.bloodGroup) &&
+        data.area is string && data.area.size() >= 2 && data.area.size() <= 60 &&
+        isValidOptionalDate(data.lastDonationDate) &&
+        data.publicPhoneVisible is bool &&
+        data.publicPhone is string && data.publicPhone.size() <= 16 &&
+        (
+          (data.publicPhoneVisible == false && data.publicPhone == '') ||
+          (data.publicPhoneVisible == true && isValidBdMobile(data.publicPhone))
+        ) &&
+        data.status is string && data.status in ['active', 'suspended'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDonorPrivate(data) {
+      return data.keys().hasAll([
+          'fullName',
+          'mobile',
+          'bloodGroup',
+          'area',
+          'lastDonationDate',
+          'contactConsent',
+          'publicPhoneConsent',
+          'dedupeKey',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'fullName',
+          'mobile',
+          'bloodGroup',
+          'area',
+          'lastDonationDate',
+          'contactConsent',
+          'publicPhoneConsent',
+          'dedupeKey',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        isValidBdMobile(data.mobile) &&
+        isValidBloodGroup(data.bloodGroup) &&
+        data.area is string && data.area.size() >= 2 && data.area.size() <= 60 &&
+        isValidOptionalDate(data.lastDonationDate) &&
+        data.contactConsent is bool &&
+        data.publicPhoneConsent is bool &&
+        isValidDedupeKey(data.dedupeKey, 'dl') &&
+        data.status is string && data.status in ['active', 'suspended'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function matchesPrivateDonorConsent(donorId, pub) {
+      let priv = getAfter(/databases/$(database)/documents/donor_private/$(donorId)).data;
+      return pub.displayName == priv.fullName &&
+        pub.bloodGroup == priv.bloodGroup &&
+        pub.area == priv.area &&
+        pub.lastDonationDate == priv.lastDonationDate &&
+        pub.status == priv.status &&
+        pub.publicPhoneVisible == priv.publicPhoneConsent &&
+        (
+          (priv.publicPhoneConsent == false && pub.publicPhone == '') ||
+          (priv.publicPhoneConsent == true && pub.publicPhone == priv.mobile)
+        );
+    }
+
+    function matchesPublicDonorSync(donorId, priv) {
+      let pub = getAfter(/databases/$(database)/documents/public_donors/$(donorId)).data;
+      return pub.displayName == priv.fullName &&
+        pub.bloodGroup == priv.bloodGroup &&
+        pub.area == priv.area &&
+        pub.lastDonationDate == priv.lastDonationDate &&
+        pub.status == priv.status &&
+        pub.publicPhoneVisible == priv.publicPhoneConsent &&
+        (
+          (priv.publicPhoneConsent == false && pub.publicPhone == '') ||
+          (priv.publicPhoneConsent == true && pub.publicPhone == priv.mobile)
+        );
+    }
+
+    function isValidBloodRequest(data) {
+      return data.keys().hasAll([
+          'patientName',
+          'bloodGroup',
+          'hospitalLocation',
+          'requiredDate',
+          'bags',
+          'isEmergency',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'patientName',
+          'bloodGroup',
+          'hospitalLocation',
+          'requiredDate',
+          'bags',
+          'isEmergency',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 100 &&
+        isValidBloodGroup(data.bloodGroup) &&
+        data.hospitalLocation is string && data.hospitalLocation.size() >= 3 && data.hospitalLocation.size() <= 160 &&
+        isValidRequiredDate(data.requiredDate) &&
+        data.bags is int && data.bags >= 1 && data.bags <= 20 &&
+        data.isEmergency is bool &&
+        data.status is string && data.status in ['active', 'fulfilled', 'expired'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBloodRequestContact(data) {
+      return data.keys().hasAll(['contactMobile', 'dedupeKey', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['contactMobile', 'dedupeKey', 'createdAt', 'updatedAt']) &&
+        isValidBdMobile(data.contactMobile) &&
+        isValidDedupeKey(data.dedupeKey, 'rl') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDedupeLock(data) {
+      return data.keys().hasAll(['recordId', 'createdAt']) &&
+        data.keys().hasOnly(['recordId', 'createdAt']) &&
+        isValidRecordId(data.recordId) &&
+        data.createdAt is timestamp;
+    }
+
+    function matchesRequestDedupeKey(requestId, contact) {
+      let reqAfter = getAfter(/databases/$(database)/documents/blood_requests/$(requestId)).data;
+      return contact.dedupeKey == requestDedupeKeyFor(
+        contact.contactMobile,
+        reqAfter.bloodGroup,
+        reqAfter.requiredDate
+      );
+    }
+
+    function isValidUserRole(data, uid) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'role',
+          'active',
+          'grantedBy',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'role',
+          'active',
+          'grantedBy',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid == uid &&
+        isValidId(data.uid) &&
+        isValidEmail(data.email) &&
+        data.displayName is string && data.displayName.size() <= 100 &&
+        data.role is string && data.role in ['admin', 'moderator'] &&
+        data.active is bool &&
+        data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /public_donors/{donorId} ---
+    // Immediately active and searchable; publicPhone is guaranteed empty unless publicPhoneConsent == true.
+    match /public_donors/{donorId} {
+      allow get: if isValidRecordId(donorId) && (existing().status == 'active' || isModerator());
+      allow list: if existing().status == 'active' || isModerator();
+
+      // Open registration without sign-in, strictly paired atomically with /donor_private/{donorId}
+      allow create: if isValidRecordId(donorId) &&
+        isValidPublicDonor(incoming()) &&
+        incoming().status == 'active' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/donor_private/$(donorId)) &&
+        matchesPrivateDonorConsent(donorId, incoming());
+
+      // Moderators/Admins manage donor records (always kept synchronized with donor_private)
+      allow update: if isValidRecordId(donorId) &&
+        isValidPublicDonor(incoming()) &&
+        isModerator() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/donor_private/$(donorId)) &&
+        matchesPrivateDonorConsent(donorId, incoming()) &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'bloodGroup',
+            'area',
+            'lastDonationDate',
+            'publicPhoneVisible',
+            'publicPhone',
+            'status',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isValidRecordId(donorId) &&
+        isModerator() &&
+        !existsAfter(/databases/$(database)/documents/donor_private/$(donorId));
+    }
+
+    // --- Collection: /donor_private/{donorId} ---
+    // Strictly isolated private phone numbers & consent flags. Zero public read/list.
+    match /donor_private/{donorId} {
+      allow get: if isValidRecordId(donorId) && isModerator();
+      allow list: if isModerator();
+
+      // Open registration write-only (must include contactConsent == true, matching public_donors, and unique dedupe lock)
+      allow create: if isValidRecordId(donorId) &&
+        isValidDonorPrivate(incoming()) &&
+        incoming().status == 'active' &&
+        incoming().contactConsent == true &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().dedupeKey == donorDedupeKeyFor(incoming().mobile) &&
+        !exists(/databases/$(database)/documents/donor_dedupe/$(incoming().dedupeKey)) &&
+        existsAfter(/databases/$(database)/documents/donor_dedupe/$(incoming().dedupeKey)) &&
+        existsAfter(/databases/$(database)/documents/public_donors/$(donorId));
+
+      // contactConsent & dedupeKey are immutable after creation; any update must stay synced with public_donors
+      allow update: if isValidRecordId(donorId) &&
+        isValidDonorPrivate(incoming()) &&
+        isModerator() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().contactConsent == existing().contactConsent &&
+        incoming().dedupeKey == existing().dedupeKey &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/public_donors/$(donorId)) &&
+        matchesPublicDonorSync(donorId, incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName',
+          'mobile',
+          'bloodGroup',
+          'area',
+          'lastDonationDate',
+          'publicPhoneConsent',
+          'status',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidRecordId(donorId) &&
+        isModerator() &&
+        !existsAfter(/databases/$(database)/documents/public_donors/$(donorId)) &&
+        !existsAfter(/databases/$(database)/documents/donor_dedupe/$(existing().dedupeKey));
+    }
+
+    // --- Collection: /blood_requests/{requestId} ---
+    // Immediately published; requester mobile number is never stored here.
+    match /blood_requests/{requestId} {
+      allow get: if isValidRecordId(requestId) && (existing().status in ['active', 'fulfilled'] || isModerator());
+      allow list: if existing().status in ['active', 'fulfilled'] || isModerator();
+
+      // Open submission without sign-in, strictly paired atomically with /blood_request_contacts/{requestId}
+      allow create: if isValidRecordId(requestId) &&
+        isValidBloodRequest(incoming()) &&
+        incoming().status == 'active' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/blood_request_contacts/$(requestId));
+
+      // Moderators/Admins can edit, mark fulfilled, mark expired, or reactivate
+      allow update: if isValidRecordId(requestId) &&
+        isValidBloodRequest(incoming()) &&
+        isModerator() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'patientName',
+            'bloodGroup',
+            'hospitalLocation',
+            'requiredDate',
+            'bags',
+            'isEmergency',
+            'status',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isValidRecordId(requestId) &&
+        isModerator() &&
+        !existsAfter(/databases/$(database)/documents/blood_request_contacts/$(requestId));
+    }
+
+    // --- Collection: /blood_request_contacts/{requestId} ---
+    // Strictly private requester phone numbers. Zero public read/list.
+    match /blood_request_contacts/{requestId} {
+      allow get: if isValidRecordId(requestId) && isModerator();
+      allow list: if isModerator();
+
+      // Open submission write-only (must match atomic blood_requests create and unique dedupe lock)
+      allow create: if isValidRecordId(requestId) &&
+        isValidBloodRequestContact(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/blood_requests/$(requestId)) &&
+        matchesRequestDedupeKey(requestId, incoming()) &&
+        !exists(/databases/$(database)/documents/request_dedupe/$(incoming().dedupeKey)) &&
+        existsAfter(/databases/$(database)/documents/request_dedupe/$(incoming().dedupeKey));
+
+      allow update: if isValidRecordId(requestId) &&
+        isValidBloodRequestContact(incoming()) &&
+        isModerator() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().dedupeKey == existing().dedupeKey &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['contactMobile', 'updatedAt']);
+
+      allow delete: if isValidRecordId(requestId) &&
+        isModerator() &&
+        !existsAfter(/databases/$(database)/documents/blood_requests/$(requestId)) &&
+        !existsAfter(/databases/$(database)/documents/request_dedupe/$(existing().dedupeKey));
+    }
+
+    // --- Collection: /donor_dedupe/{lockId} ---
+    // Non-readable server-enforced SHA-256 lock preventing duplicate donor registrations per canonical mobile number.
+    match /donor_dedupe/{lockId} {
+      allow get, list: if false;
+
+      allow create: if isValidDedupeKey(lockId, 'dl') &&
+        isValidDedupeLock(incoming()) &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/donor_private/$(incoming().recordId)) &&
+        getAfter(/databases/$(database)/documents/donor_private/$(incoming().recordId)).data.dedupeKey == lockId;
+
+      allow update: if false;
+
+      allow delete: if isValidDedupeKey(lockId, 'dl') &&
+        isModerator() &&
+        !existsAfter(/databases/$(database)/documents/donor_private/$(existing().recordId));
+    }
+
+    // --- Collection: /request_dedupe/{lockId} ---
+    // Non-readable server-enforced SHA-256 lock preventing duplicate blood requests per (canonical mobile, bloodGroup, requiredDate).
+    match /request_dedupe/{lockId} {
+      allow get, list: if false;
+
+      allow create: if isValidDedupeKey(lockId, 'rl') &&
+        isValidDedupeLock(incoming()) &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/blood_request_contacts/$(incoming().recordId)) &&
+        getAfter(/databases/$(database)/documents/blood_request_contacts/$(incoming().recordId)).data.dedupeKey == lockId;
+
+      allow update: if false;
+
+      allow delete: if isValidDedupeKey(lockId, 'rl') &&
+        isModerator() &&
+        !existsAfter(/databases/$(database)/documents/blood_request_contacts/$(existing().recordId));
+    }
+
+    // --- Collection: /user_roles/{uid} ---
+    // Strictly Admin-managed RBAC. Users may read their own role doc to check moderator status.
+    match /user_roles/{uid} {
+      allow get: if isValidId(uid) && isVerifiedUser() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(uid) &&
+        isAdmin() &&
+        isValidUserRole(incoming(), uid) &&
+        incoming().grantedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(uid) &&
+        isAdmin() &&
+        isValidUserRole(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'active', 'updatedAt']);
+
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // =========================================================================
+    // RC CONNECT — ISOLATED COLLECTIONS (/rc_*) — PHASE 1.1 HARDENED
+    // Preserves all Blood Donation & RBAC rules above untouched.
+    // =========================================================================
+
+    function isRcUsername(val) {
+      return val is string &&
+        val.size() >= 3 &&
+        val.size() <= 24 &&
+        val.matches('^[a-z0-9_]{3,24}$');
+    }
+
+    function rcPairId(a, b) {
+      return a < b ? (a + '_' + b) : (b + '_' + a);
+    }
+
+    function rcIsPairParticipantId(pairId, uid) {
+      return pairId is string &&
+        uid is string &&
+        (
+          pairId.matches('^' + uid + '_.+$') ||
+          pairId.matches('^.+_' + uid + '$')
+        );
+    }
+
+    function rcOtherParticipant(participants, uid) {
+      return participants[0] == uid ? participants[1] : participants[0];
+    }
+
+    function rcNotBlocked(a, b) {
+      return !exists(/databases/$(database)/documents/rc_blocks/$(a + '_' + b)) &&
+        !exists(/databases/$(database)/documents/rc_blocks/$(b + '_' + a));
+    }
+
+    function isValidRcUrl(val) {
+      return val is string &&
+        (val == '' || (val.size() <= 500 && val.matches('^https://.+')));
+    }
+
+    function isValidRcPhotoUrl(val) {
+      return isValidRcUrl(val) ||
+        (val is string && val.matches('^rc-avatar:(male|female)-[1-4]$'));
+    }
+
+    function isValidRcPrivacy(p) {
+      return p is map &&
+        p.keys().hasAll([
+          'profileVisible',
+          'showAge',
+          'showLocation',
+          'showOnlineStatus',
+          'showLastActive',
+          'allowRequests'
+        ]) &&
+        p.keys().hasOnly([
+          'profileVisible',
+          'showAge',
+          'showLocation',
+          'showOnlineStatus',
+          'showLastActive',
+          'allowRequests'
+        ]) &&
+        p.profileVisible is bool &&
+        p.showAge is bool &&
+        p.showLocation is bool &&
+        p.showOnlineStatus is bool &&
+        p.showLastActive is bool &&
+        p.allowRequests is bool;
+    }
+
+    function isValidRcPublicProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid',
+          'username',
+          'displayName',
+          'photoUrl',
+          'coverUrl',
+          'gender',
+          'age',
+          'cityArea',
+          'gallery',
+          'privacy',
+          'online',
+          'lastActiveAt',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'username',
+          'displayName',
+          'photoUrl',
+          'coverUrl',
+          'gender',
+          'age',
+          'cityArea',
+          'about',
+          'interests',
+          'education',
+          'profession',
+          'languages',
+          'gallery',
+          'privacy',
+          'online',
+          'lastActiveAt',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid == uid &&
+        isValidId(data.uid) &&
+        isRcUsername(data.username) &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60 &&
+        isValidRcPhotoUrl(data.photoUrl) &&
+        isValidRcUrl(data.coverUrl) &&
+        data.gender is string && data.gender in ['male', 'female', 'other', 'prefer_not_to_say'] &&
+        // Enforce privacy flags server-side on stored public fields
+        (
+          (data.privacy.showAge == false && data.age == null) ||
+          (data.privacy.showAge == true && (data.age == null || (data.age is int && data.age >= 16 && data.age <= 120)))
+        ) &&
+        (
+          (data.privacy.showLocation == false && data.cityArea == '') ||
+          (data.privacy.showLocation == true && data.cityArea is string && data.cityArea.size() >= 2 && data.cityArea.size() <= 60)
+        ) &&
+        (data.privacy.showOnlineStatus == true || data.online == false) &&
+        (!('about' in data) || (data.about is string && data.about.size() <= 500)) &&
+        (!('interests' in data) || (data.interests is list && data.interests.size() <= 8)) &&
+        (!('education' in data) || (data.education is string && data.education.size() <= 100)) &&
+        (!('profession' in data) || (data.profession is string && data.profession.size() <= 100)) &&
+        (!('languages' in data) || (data.languages is list && data.languages.size() <= 5)) &&
+        data.gallery is list && data.gallery.size() <= 6 &&
+        isValidRcPrivacy(data.privacy) &&
+        data.online is bool &&
+        data.lastActiveAt is timestamp &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRcPrivateProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid',
+          'dateOfBirth',
+          'email',
+          'phone',
+          'locationSource',
+          'gpsSaved',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'dateOfBirth',
+          'email',
+          'phone',
+          'homeAddress',
+          'cityArea',
+          'locationSource',
+          'gpsSaved',
+          'updatedAt'
+        ]) &&
+        data.uid == uid &&
+        isValidRequiredDate(data.dateOfBirth) &&
+        data.email is string && data.email.size() <= 160 &&
+        data.phone is string && data.phone.size() <= 20 &&
+        (!('homeAddress' in data) || (data.homeAddress is string && data.homeAddress.size() <= 200)) &&
+        (!('cityArea' in data) || (data.cityArea is string && data.cityArea.size() <= 60)) &&
+        data.locationSource is string && data.locationSource in ['gps_approx', 'area_centroid'] &&
+        data.gpsSaved is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRcLocationIndex(data, uid) {
+      return data.keys().hasAll([
+          'uid',
+          'cityArea',
+          'locationSource',
+          'latCell',
+          'lngCell',
+          'discoverable',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'cityArea',
+          'locationSource',
+          'latCell',
+          'lngCell',
+          'discoverable',
+          'updatedAt'
+        ]) &&
+        data.uid == uid &&
+        data.cityArea is string && data.cityArea.size() <= 60 &&
+        data.locationSource is string && data.locationSource in ['gps_approx', 'area_centroid'] &&
+        // Strictly enforce integer ~2.2 km grid cells (exact floating-point GPS coordinates are mathematically rejected)
+        data.latCell is int && data.latCell >= -4500 && data.latCell <= 4500 &&
+        data.lngCell is int && data.lngCell >= -9000 && data.lngCell <= 9000 &&
+        data.discoverable is bool &&
+        (
+          data.discoverable == false ||
+          (
+            data.cityArea.size() >= 2 &&
+            existsAfter(/databases/$(database)/documents/rc_public_profiles/$(uid)) &&
+            getAfter(/databases/$(database)/documents/rc_public_profiles/$(uid)).data.privacy.profileVisible == true &&
+            getAfter(/databases/$(database)/documents/rc_public_profiles/$(uid)).data.privacy.showLocation == true
+          )
+        ) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRcRequest(data, pairId) {
+      return data.keys().hasAll([
+          'fromUid',
+          'toUid',
+          'status',
+          'note',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'fromUid',
+          'toUid',
+          'status',
+          'note',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.fromUid) &&
+        isValidId(data.toUid) &&
+        data.fromUid != data.toUid &&
+        pairId == rcPairId(data.fromUid, data.toUid) &&
+        data.status is string && data.status in ['pending', 'accepted', 'declined', 'cancelled'] &&
+        data.note is string && data.note.size() <= 160 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRcUnreadMap(m, participants) {
+      return m is map &&
+        m.keys().hasAll(participants) &&
+        m.keys().hasOnly(participants) &&
+        m[participants[0]] is int && m[participants[0]] >= 0 &&
+        m[participants[1]] is int && m[participants[1]] >= 0;
+    }
+
+    function matchesRcNewMessage(pairId, conv) {
+      let msgId = conv.lastMessageId;
+      let msgPath = /databases/$(database)/documents/rc_conversations/$(pairId)/messages/$(msgId);
+      let msgAfter = getAfter(msgPath).data;
+      return msgId is string &&
+        isValidId(msgId) &&
+        !exists(msgPath) &&
+        existsAfter(msgPath) &&
+        msgAfter.senderId == request.auth.uid &&
+        msgAfter.createdAt == request.time &&
+        conv.lastMessageText is string &&
+        conv.lastMessageText.size() >= 1 &&
+        conv.lastMessageText.size() <= 120 &&
+        (
+          (msgAfter.text.size() <= 120 && conv.lastMessageText == msgAfter.text) ||
+          (msgAfter.text.size() > 120 && conv.lastMessageText == msgAfter.text[0:120])
+        );
+    }
+
+    // --- /rc_usernames/{username} ---
+    match /rc_usernames/{username} {
+      allow get: if isSignedIn() && isRcUsername(username);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isRcUsername(username) &&
+        incoming().keys().hasAll(['uid', 'createdAt']) &&
+        incoming().keys().hasOnly(['uid', 'createdAt']) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+        isRcUsername(username) &&
+        existing().uid == request.auth.uid;
+    }
+
+    // --- /rc_public_profiles/{uid} ---
+    // Server-side privacy enforcement: hidden profiles cannot be listed; blocked users cannot get.
+    match /rc_public_profiles/{uid} {
+      allow get: if isSignedIn() &&
+        isValidId(uid) &&
+        (
+          request.auth.uid == uid ||
+          resource == null ||
+          (
+            rcNotBlocked(request.auth.uid, uid) &&
+            (
+              existing().privacy.profileVisible == true ||
+              exists(/databases/$(database)/documents/rc_connections/$(rcPairId(request.auth.uid, uid))) ||
+              exists(/databases/$(database)/documents/rc_connection_requests/$(rcPairId(request.auth.uid, uid)))
+            )
+          )
+        );
+
+      allow list: if isSignedIn() &&
+        (existing().privacy.profileVisible == true || existing().uid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+        isValidId(uid) &&
+        request.auth.uid == uid &&
+        isValidRcPublicProfile(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().lastActiveAt == request.time &&
+        existsAfter(/databases/$(database)/documents/rc_usernames/$(incoming().username)) &&
+        getAfter(/databases/$(database)/documents/rc_usernames/$(incoming().username)).data.uid == uid;
+
+      allow update: if isSignedIn() &&
+        isValidId(uid) &&
+        request.auth.uid == uid &&
+        isValidRcPublicProfile(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Presence heartbeat: only update lastActiveAt if showLastActive == true
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['online', 'lastActiveAt']) &&
+            incoming().privacy.showLastActive == true &&
+            incoming().lastActiveAt == request.time
+          ) ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['online'])
+          ) ||
+          // Location area update (when showLocation is toggled on or changed)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['cityArea', 'updatedAt']) &&
+            incoming().updatedAt == request.time
+          ) ||
+          // Full profile edit: enforce atomic release of old username lock when changing username
+          (
+            incoming().updatedAt == request.time &&
+            (
+              incoming().lastActiveAt == existing().lastActiveAt ||
+              (incoming().privacy.showLastActive == true && incoming().lastActiveAt == request.time)
+            ) &&
+            (
+              incoming().username == existing().username ||
+              (
+                existsAfter(/databases/$(database)/documents/rc_usernames/$(incoming().username)) &&
+                getAfter(/databases/$(database)/documents/rc_usernames/$(incoming().username)).data.uid == uid &&
+                !existsAfter(/databases/$(database)/documents/rc_usernames/$(existing().username))
+              )
+            )
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // --- /rc_private_profiles/{uid} ---
+    // Strictly owner-only: DOB, email, phone, home address, and unmasked cityArea never readable by others.
+    match /rc_private_profiles/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isValidId(uid) &&
+        request.auth.uid == uid &&
+        isValidRcPrivateProfile(incoming(), uid) &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(uid) &&
+        request.auth.uid == uid &&
+        isValidRcPrivateProfile(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // --- /rc_location_index/{uid} ---
+    // Coarse integer grid index only (~2.2 km cells). Never stores exact GPS coordinates.
+    match /rc_location_index/{uid} {
+      allow get: if isSignedIn() &&
+        isValidId(uid) &&
+        (request.auth.uid == uid || resource == null || existing().discoverable == true);
+      allow list: if isSignedIn() &&
+        (existing().discoverable == true || request.auth.uid == uid);
+
+      allow create, update: if isSignedIn() &&
+        isValidId(uid) &&
+        request.auth.uid == uid &&
+        isValidRcLocationIndex(incoming(), uid) &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+    }
+
+    // --- /rc_connection_requests/{pairId} ---
+    match /rc_connection_requests/{pairId} {
+      // Safe existence check ONLY for callers matching deterministic pairId
+      allow get: if isSignedIn() &&
+        isValidId(pairId) &&
+        (
+          (resource == null && rcIsPairParticipantId(pairId, request.auth.uid)) ||
+          (resource != null && (request.auth.uid == existing().fromUid || request.auth.uid == existing().toUid))
+        );
+
+      allow list: if isSignedIn() &&
+        (request.auth.uid == existing().fromUid || request.auth.uid == existing().toUid);
+
+      allow create: if isSignedIn() &&
+        isValidId(pairId) &&
+        isValidRcRequest(incoming(), pairId) &&
+        incoming().fromUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        !exists(/databases/$(database)/documents/rc_connections/$(pairId)) &&
+        rcNotBlocked(incoming().fromUid, incoming().toUid);
+
+      allow update: if isSignedIn() &&
+        isValidId(pairId) &&
+        isValidRcRequest(incoming(), pairId) &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            request.auth.uid == existing().toUid &&
+            existing().status == 'pending' &&
+            incoming().status == 'accepted' &&
+            incoming().fromUid == existing().fromUid &&
+            incoming().toUid == existing().toUid &&
+            incoming().note == existing().note &&
+            incoming().createdAt == existing().createdAt &&
+            existsAfter(/databases/$(database)/documents/rc_connections/$(pairId)) &&
+            existsAfter(/databases/$(database)/documents/rc_conversations/$(pairId)) &&
+            getAfter(/databases/$(database)/documents/rc_conversations/$(pairId)).data.active == true
+          ) ||
+          (
+            request.auth.uid == existing().toUid &&
+            existing().status == 'pending' &&
+            incoming().status == 'declined' &&
+            incoming().fromUid == existing().fromUid &&
+            incoming().toUid == existing().toUid &&
+            incoming().note == existing().note &&
+            incoming().createdAt == existing().createdAt
+          ) ||
+          (
+            existing().status in ['declined', 'cancelled'] &&
+            incoming().fromUid == request.auth.uid &&
+            incoming().status == 'pending' &&
+            incoming().createdAt == request.time &&
+            !exists(/databases/$(database)/documents/rc_connections/$(pairId)) &&
+            rcNotBlocked(incoming().fromUid, incoming().toUid)
+          )
+        );
+
+      allow delete: if isSignedIn() &&
+        isValidId(pairId) &&
+        (
+          request.auth.uid == existing().fromUid ||
+          (
+            request.auth.uid == existing().toUid &&
+            !existsAfter(/databases/$(database)/documents/rc_connections/$(pairId))
+          )
+        );
+    }
+
+    // --- /rc_connections/{pairId} ---
+    // Can ONLY be created atomically when accepting a pending request addressed to request.auth.uid.
+    match /rc_connections/{pairId} {
+      allow get: if isSignedIn() &&
+        isValidId(pairId) &&
+        (
+          (resource == null && rcIsPairParticipantId(pairId, request.auth.uid)) ||
+          (resource != null && request.auth.uid in existing().participants)
+        );
+
+      allow list: if isSignedIn() && request.auth.uid in existing().participants;
+
+      allow create: if isSignedIn() &&
+        isValidId(pairId) &&
+        incoming().keys().hasAll(['pairId', 'participants', 'acceptedBy', 'createdAt']) &&
+        incoming().keys().hasOnly(['pairId', 'participants', 'acceptedBy', 'createdAt']) &&
+        incoming().pairId == pairId &&
+        incoming().participants is list &&
+        incoming().participants.size() == 2 &&
+        incoming().participants[0] is string &&
+        incoming().participants[1] is string &&
+        incoming().participants[0] < incoming().participants[1] &&
+        pairId == rcPairId(incoming().participants[0], incoming().participants[1]) &&
+        request.auth.uid in incoming().participants &&
+        incoming().acceptedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/rc_connection_requests/$(pairId)) &&
+        get(/databases/$(database)/documents/rc_connection_requests/$(pairId)).data.status == 'pending' &&
+        get(/databases/$(database)/documents/rc_connection_requests/$(pairId)).data.toUid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/rc_connection_requests/$(pairId)).data.status == 'accepted' &&
+        existsAfter(/databases/$(database)/documents/rc_conversations/$(pairId)) &&
+        getAfter(/databases/$(database)/documents/rc_conversations/$(pairId)).data.active == true &&
+        rcNotBlocked(incoming().participants[0], incoming().participants[1]);
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() && request.auth.uid in existing().participants;
+    }
+
+    // --- /rc_conversations/{pairId} ---
+    // Created or reactivated ONLY atomically alongside accepting a valid pending request & creating /rc_connections/{pairId}.
+    match /rc_conversations/{pairId} {
+      allow get: if isSignedIn() &&
+        isValidId(pairId) &&
+        (
+          (resource == null && rcIsPairParticipantId(pairId, request.auth.uid)) ||
+          (resource != null && request.auth.uid in existing().participants)
+        );
+
+      allow list: if isSignedIn() && request.auth.uid in existing().participants;
+
+      allow create: if isSignedIn() &&
+        isValidId(pairId) &&
+        incoming().keys().hasAll([
+          'pairId',
+          'participants',
+          'active',
+          'lastMessageText',
+          'lastMessageSenderId',
+          'lastMessageAt',
+          'unreadCount',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'pairId',
+          'participants',
+          'active',
+          'lastMessageId',
+          'lastMessageText',
+          'lastMessageSenderId',
+          'lastMessageAt',
+          'unreadCount',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        incoming().pairId == pairId &&
+        incoming().active == true &&
+        incoming().lastMessageText == '' &&
+        incoming().lastMessageSenderId == '' &&
+        (!('lastMessageId' in incoming()) || incoming().lastMessageId == '') &&
+        isValidRcUnreadMap(incoming().unreadCount, incoming().participants) &&
+        incoming().unreadCount[incoming().participants[0]] == 0 &&
+        incoming().unreadCount[incoming().participants[1]] == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().lastMessageAt == request.time &&
+        !exists(/databases/$(database)/documents/rc_connections/$(pairId)) &&
+        existsAfter(/databases/$(database)/documents/rc_connections/$(pairId)) &&
+        incoming().participants == getAfter(/databases/$(database)/documents/rc_connections/$(pairId)).data.participants;
+
+      allow update: if isSignedIn() &&
+        isValidId(pairId) &&
+        request.auth.uid in existing().participants &&
+        incoming().pairId == existing().pairId &&
+        incoming().participants == existing().participants &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Deactivate on unmatch / block
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt']) &&
+            incoming().active == false &&
+            incoming().updatedAt == request.time
+          ) ||
+          // Reactivate ONLY on valid mutual acceptance of a pending request (preserves chat history & createdAt)
+          (
+            existing().active == false &&
+            incoming().active == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt']) &&
+            incoming().updatedAt == request.time &&
+            !exists(/databases/$(database)/documents/rc_connections/$(pairId)) &&
+            existsAfter(/databases/$(database)/documents/rc_connections/$(pairId)) &&
+            exists(/databases/$(database)/documents/rc_connection_requests/$(pairId)) &&
+            get(/databases/$(database)/documents/rc_connection_requests/$(pairId)).data.status == 'pending' &&
+            get(/databases/$(database)/documents/rc_connection_requests/$(pairId)).data.toUid == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/rc_connection_requests/$(pairId)).data.status == 'accepted' &&
+            rcNotBlocked(existing().participants[0], existing().participants[1])
+          ) ||
+          // Metadata update strictly bound to a newly created message in the same atomic batch
+          (
+            existing().active == true &&
+            exists(/databases/$(database)/documents/rc_connections/$(pairId)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastMessageId',
+              'lastMessageText',
+              'lastMessageSenderId',
+              'lastMessageAt',
+              'unreadCount',
+              'updatedAt'
+            ]) &&
+            incoming().lastMessageSenderId == request.auth.uid &&
+            incoming().lastMessageAt == request.time &&
+            incoming().updatedAt == request.time &&
+            matchesRcNewMessage(pairId, incoming()) &&
+            isValidRcUnreadMap(incoming().unreadCount, existing().participants) &&
+            incoming().unreadCount[request.auth.uid] == existing().unreadCount[request.auth.uid] &&
+            incoming().unreadCount[rcOtherParticipant(existing().participants, request.auth.uid)] ==
+              existing().unreadCount[rcOtherParticipant(existing().participants, request.auth.uid)] + 1
+          ) ||
+          // Unread reset: caller can ONLY zero their own unreadCount, never touch the other participant's
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['unreadCount', 'updatedAt']) &&
+            incoming().updatedAt == request.time &&
+            isValidRcUnreadMap(incoming().unreadCount, existing().participants) &&
+            incoming().unreadCount[request.auth.uid] == 0 &&
+            incoming().unreadCount[rcOtherParticipant(existing().participants, request.auth.uid)] ==
+              existing().unreadCount[rcOtherParticipant(existing().participants, request.auth.uid)]
+          )
+        );
+
+      allow delete: if false;
+
+      // --- /rc_conversations/{pairId}/messages/{messageId} ---
+      match /messages/{messageId} {
+        allow get, list: if isSignedIn() &&
+          request.auth.uid in get(/databases/$(database)/documents/rc_conversations/$(pairId)).data.participants;
+
+        allow create: if isSignedIn() &&
+          isValidId(messageId) &&
+          incoming().keys().hasAll(['senderId', 'type', 'text', 'status', 'reactions', 'createdAt']) &&
+          incoming().keys().hasOnly(['senderId', 'type', 'text', 'status', 'reactions', 'createdAt']) &&
+          incoming().senderId == request.auth.uid &&
+          incoming().type == 'text' &&
+          incoming().status == 'sent' &&
+          incoming().text is string &&
+          incoming().text.size() >= 1 &&
+          incoming().text.size() <= 2000 &&
+          incoming().reactions is map &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/rc_connections/$(pairId)) &&
+          get(/databases/$(database)/documents/rc_conversations/$(pairId)).data.active == true &&
+          request.auth.uid in get(/databases/$(database)/documents/rc_conversations/$(pairId)).data.participants &&
+          rcNotBlocked(
+            get(/databases/$(database)/documents/rc_conversations/$(pairId)).data.participants[0],
+            get(/databases/$(database)/documents/rc_conversations/$(pairId)).data.participants[1]
+          );
+
+        allow update: if isSignedIn() &&
+          request.auth.uid in get(/databases/$(database)/documents/rc_conversations/$(pairId)).data.participants &&
+          request.auth.uid != existing().senderId &&
+          existing().status != 'read' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+          incoming().status == 'read';
+
+        allow delete: if false;
+      }
+    }
+
+    // --- /rc_notifications/{notifId} ---
+    // Recipient-only privacy; deterministic event-bound IDs prevent forged or duplicate notifications.
+    function isValidRcNotificationPayload(data, notifId) {
+      return data.keys().hasAll(['recipientUid', 'actorUid', 'type', 'refId', 'text', 'read', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['recipientUid', 'actorUid', 'type', 'refId', 'text', 'read', 'createdAt', 'updatedAt']) &&
+        isValidId(notifId) &&
+        isValidId(data.recipientUid) &&
+        data.actorUid == request.auth.uid &&
+        data.recipientUid != request.auth.uid &&
+        data.type in ['connection_request', 'connection_accepted', 'message'] &&
+        data.refId is string && isValidId(data.refId) && data.refId.size() <= 128 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 200 &&
+        data.read == false &&
+        data.createdAt == request.time &&
+        data.updatedAt == request.time &&
+        rcNotBlocked(data.actorUid, data.recipientUid);
+    }
+
+    function matchesRcNotificationEvent(data, notifId) {
+      return (
+        (
+          data.type == 'connection_request' &&
+          notifId == ('req_' + data.refId + '_' + request.auth.uid) &&
+          rcIsPairParticipantId(data.refId, request.auth.uid) &&
+          existsAfter(/databases/$(database)/documents/rc_connection_requests/$(data.refId)) &&
+          getAfter(/databases/$(database)/documents/rc_connection_requests/$(data.refId)).data.fromUid == request.auth.uid &&
+          getAfter(/databases/$(database)/documents/rc_connection_requests/$(data.refId)).data.toUid == data.recipientUid &&
+          getAfter(/databases/$(database)/documents/rc_connection_requests/$(data.refId)).data.status == 'pending' &&
+          getAfter(/databases/$(database)/documents/rc_connection_requests/$(data.refId)).data.updatedAt == request.time
+        ) ||
+        (
+          data.type == 'connection_accepted' &&
+          notifId == ('acc_' + data.refId + '_' + request.auth.uid) &&
+          rcIsPairParticipantId(data.refId, request.auth.uid) &&
+          existsAfter(/databases/$(database)/documents/rc_connections/$(data.refId)) &&
+          getAfter(/databases/$(database)/documents/rc_connections/$(data.refId)).data.acceptedBy == request.auth.uid &&
+          request.auth.uid in getAfter(/databases/$(database)/documents/rc_connections/$(data.refId)).data.participants &&
+          data.recipientUid in getAfter(/databases/$(database)/documents/rc_connections/$(data.refId)).data.participants &&
+          getAfter(/databases/$(database)/documents/rc_connections/$(data.refId)).data.createdAt == request.time
+        ) ||
+        (
+          data.type == 'message' &&
+          existsAfter(/databases/$(database)/documents/rc_conversations/$(data.refId)) &&
+          getAfter(/databases/$(database)/documents/rc_conversations/$(data.refId)).data.lastMessageSenderId == request.auth.uid &&
+          request.auth.uid in getAfter(/databases/$(database)/documents/rc_conversations/$(data.refId)).data.participants &&
+          data.recipientUid in getAfter(/databases/$(database)/documents/rc_conversations/$(data.refId)).data.participants &&
+          getAfter(/databases/$(database)/documents/rc_conversations/$(data.refId)).data.lastMessageAt == request.time &&
+          notifId == ('msg_' + data.refId + '_' + getAfter(/databases/$(database)/documents/rc_conversations/$(data.refId)).data.lastMessageId)
+        )
+      );
+    }
+
+    match /rc_notifications/{notifId} {
+      allow get, list: if isSignedIn() && existing().recipientUid == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+        isValidRcNotificationPayload(incoming(), notifId) &&
+        matchesRcNotificationEvent(incoming(), notifId);
+
+      allow update: if isSignedIn() && (
+        // Recipient marks notification as read
+        (
+          existing().recipientUid == request.auth.uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']) &&
+          incoming().read == true &&
+          incoming().updatedAt == request.time
+        ) ||
+        // Actor safely refreshes deterministic req_/acc_ notification on valid resend/reconnect (no duplicate docs)
+        (
+          existing().actorUid == request.auth.uid &&
+          incoming().actorUid == existing().actorUid &&
+          incoming().recipientUid == existing().recipientUid &&
+          incoming().type == existing().type &&
+          incoming().refId == existing().refId &&
+          incoming().type in ['connection_request', 'connection_accepted'] &&
+          isValidRcNotificationPayload(incoming(), notifId) &&
+          matchesRcNotificationEvent(incoming(), notifId)
+        )
+      );
+
+      allow delete: if isSignedIn() && existing().recipientUid == request.auth.uid;
+    }
+
+    // --- /rc_blocks/{blockId} ---
+    match /rc_blocks/{blockId} {
+      allow get: if isSignedIn() &&
+        isValidId(blockId) &&
+        (
+          (resource == null && blockId.matches('^' + request.auth.uid + '_.+$')) ||
+          (resource != null && existing().blockerUid == request.auth.uid)
+        );
+      allow list: if isSignedIn() && existing().blockerUid == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+        isValidId(blockId) &&
+        incoming().keys().hasAll(['blockerUid', 'blockedUid', 'createdAt']) &&
+        incoming().keys().hasOnly(['blockerUid', 'blockedUid', 'createdAt']) &&
+        incoming().blockerUid == request.auth.uid &&
+        isValidId(incoming().blockedUid) &&
+        incoming().blockedUid != request.auth.uid &&
+        blockId == (incoming().blockerUid + '_' + incoming().blockedUid) &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() && existing().blockerUid == request.auth.uid;
+    }
+
+    // --- /rc_reports/{reportId} ---
+    match /rc_reports/{reportId} {
+      allow get, list: if isModerator();
+
+      allow create: if isSignedIn() &&
+        incoming().keys().hasAll(['reporterUid', 'targetUid', 'category', 'reason', 'refId', 'status', 'createdAt']) &&
+        incoming().keys().hasOnly(['reporterUid', 'targetUid', 'category', 'reason', 'refId', 'status', 'createdAt']) &&
+        incoming().reporterUid == request.auth.uid &&
+        isValidId(incoming().targetUid) &&
+        incoming().targetUid != request.auth.uid &&
+        incoming().category in ['spam', 'harassment', 'fake_profile', 'inappropriate', 'other'] &&
+        incoming().reason is string && incoming().reason.size() <= 500 &&
+        incoming().refId is string && incoming().refId.size() <= 128 &&
+        incoming().status == 'open' &&
+        incoming().createdAt == request.time;
+
+      allow update: if isModerator() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+        incoming().status in ['open', 'reviewing', 'resolved', 'dismissed'];
+
+      allow delete: if isAdmin();
+    }
+  }
+}

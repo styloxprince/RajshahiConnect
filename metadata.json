@@ -1,0 +1,6 @@
+{
+  "name": "Rajshahi Connect",
+  "description": "রাজশাহী শহরের সেবা, ব্যবসা, সংবাদ ও কমিউনিটির জন্য একটি আধুনিক ডিজিটাল প্ল্যাটফর্ম।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

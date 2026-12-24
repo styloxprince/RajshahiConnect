@@ -1,0 +1,528 @@
+{
+  "entities": {
+    "PublicDonor": {
+      "title": "PublicDonor",
+      "description": "Immediately active, publicly searchable blood donor projection with zero private phone exposure unless explicitly consented.",
+      "type": "object",
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "bloodGroup": {
+          "type": "string",
+          "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
+        },
+        "area": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "lastDonationDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^(|(19|20)\\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01]))$"
+        },
+        "publicPhoneVisible": {
+          "type": "boolean"
+        },
+        "publicPhone": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^(|(?:\\+?88)?01[3-9]\\d{8})$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "suspended"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "displayName",
+        "bloodGroup",
+        "area",
+        "lastDonationDate",
+        "publicPhoneVisible",
+        "publicPhone",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DonorPrivate": {
+      "title": "DonorPrivate",
+      "description": "Strictly private donor contact record and consent audit log readable only by active moderators and admins.",
+      "type": "object",
+      "properties": {
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "mobile": {
+          "type": "string",
+          "minLength": 11,
+          "maxLength": 16,
+          "pattern": "^(?:\\+?88)?01[3-9]\\d{8}$"
+        },
+        "bloodGroup": {
+          "type": "string",
+          "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
+        },
+        "area": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "lastDonationDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^(|(19|20)\\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01]))$"
+        },
+        "contactConsent": {
+          "type": "boolean"
+        },
+        "publicPhoneConsent": {
+          "type": "boolean"
+        },
+        "dedupeKey": {
+          "type": "string",
+          "minLength": 67,
+          "maxLength": 67,
+          "pattern": "^dl_[a-f0-9]{64}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "suspended"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "fullName",
+        "mobile",
+        "bloodGroup",
+        "area",
+        "lastDonationDate",
+        "contactConsent",
+        "publicPhoneConsent",
+        "dedupeKey",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BloodRequest": {
+      "title": "BloodRequest",
+      "description": "Immediately published public blood request without requester phone number.",
+      "type": "object",
+      "properties": {
+        "patientName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "bloodGroup": {
+          "type": "string",
+          "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
+        },
+        "hospitalLocation": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "requiredDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^(19|20)\\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"
+        },
+        "bags": {
+          "type": "integer"
+        },
+        "isEmergency": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "fulfilled", "expired"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "patientName",
+        "bloodGroup",
+        "hospitalLocation",
+        "requiredDate",
+        "bags",
+        "isEmergency",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BloodRequestContact": {
+      "title": "BloodRequestContact",
+      "description": "Strictly private requester mobile number readable only by active moderators and admins.",
+      "type": "object",
+      "properties": {
+        "contactMobile": {
+          "type": "string",
+          "minLength": 11,
+          "maxLength": 16,
+          "pattern": "^(?:\\+?88)?01[3-9]\\d{8}$"
+        },
+        "dedupeKey": {
+          "type": "string",
+          "minLength": 67,
+          "maxLength": 67,
+          "pattern": "^rl_[a-f0-9]{64}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["contactMobile", "dedupeKey", "createdAt", "updatedAt"]
+    },
+    "DedupeLock": {
+      "title": "DedupeLock",
+      "description": "Non-readable SHA-256 uniqueness lock preventing duplicate anonymous submissions without exposing PII.",
+      "type": "object",
+      "properties": {
+        "recordId": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["recordId", "createdAt"]
+    },
+    "UserRole": {
+      "title": "UserRole",
+      "description": "Admin-managed moderator and administrator role assignment keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "moderator"]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "role",
+        "active",
+        "grantedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RcUsername": {
+      "title": "RcUsername",
+      "description": "Unique lowercase username reservation lock for RC Connect.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "RcPublicProfile": {
+      "title": "RcPublicProfile",
+      "description": "Public RC Connect profile readable only by authenticated users. Never contains DOB, email, phone, home address, or exact GPS.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "username": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[a-z0-9_]{3,24}$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "photoUrl": { "type": "string", "maxLength": 500, "pattern": "^(|https://.+)$" },
+        "coverUrl": { "type": "string", "maxLength": 500, "pattern": "^(|https://.+)$" },
+        "gender": { "type": "string", "enum": ["male", "female", "other", "prefer_not_to_say"] },
+        "age": { "type": ["integer", "null"] },
+        "cityArea": { "type": "string", "maxLength": 60 },
+        "about": { "type": "string", "maxLength": 500 },
+        "interests": { "type": "array", "maxItems": 8 },
+        "education": { "type": "string", "maxLength": 100 },
+        "profession": { "type": "string", "maxLength": 100 },
+        "languages": { "type": "array", "maxItems": 5 },
+        "gallery": { "type": "array", "maxItems": 6 },
+        "privacy": { "type": "object" },
+        "online": { "type": "boolean" },
+        "lastActiveAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "displayName", "gender", "cityArea", "privacy", "online", "lastActiveAt", "createdAt", "updatedAt"]
+    },
+    "RcPrivateProfile": {
+      "title": "RcPrivateProfile",
+      "description": "Strictly owner-only private profile containing date of birth, email, optional phone, and optional home address.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "dateOfBirth": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "homeAddress": { "type": "string", "maxLength": 200 },
+        "cityArea": { "type": "string", "maxLength": 60 },
+        "locationSource": { "type": "string", "enum": ["gps_approx", "area_centroid"] },
+        "gpsSaved": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "dateOfBirth", "email", "phone", "homeAddress", "locationSource", "gpsSaved", "updatedAt"]
+    },
+    "RcLocationIndex": {
+      "title": "RcLocationIndex",
+      "description": "Coarse ~2.2 km integer grid cell index for Nearby discovery. Exact floating-point GPS is rejected by rules.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cityArea": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "locationSource": { "type": "string", "enum": ["gps_approx", "area_centroid"] },
+        "latCell": { "type": "integer", "minimum": -4500, "maximum": 4500 },
+        "lngCell": { "type": "integer", "minimum": -9000, "maximum": 9000 },
+        "discoverable": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "cityArea", "locationSource", "latCell", "lngCell", "discoverable", "updatedAt"]
+    },
+    "RcConnectionRequest": {
+      "title": "RcConnectionRequest",
+      "description": "Deterministic pair-keyed connection request between two distinct users.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "toUid": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined", "cancelled"] },
+        "note": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUid", "toUid", "status", "note", "createdAt", "updatedAt"]
+    },
+    "RcConnection": {
+      "title": "RcConnection",
+      "description": "Mutual connection created atomically only when accepting a pending request.",
+      "type": "object",
+      "properties": {
+        "pairId": { "type": "string" },
+        "participants": { "type": "array", "minItems": 2, "maxItems": 2 },
+        "acceptedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pairId", "participants", "acceptedBy", "createdAt"]
+    },
+    "RcConversation": {
+      "title": "RcConversation",
+      "description": "Private 1:1 conversation created atomically alongside a mutual connection.",
+      "type": "object",
+      "properties": {
+        "pairId": { "type": "string" },
+        "participants": { "type": "array", "minItems": 2, "maxItems": 2 },
+        "active": { "type": "boolean" },
+        "lastMessageId": { "type": "string", "maxLength": 128 },
+        "lastMessageText": { "type": "string", "maxLength": 120 },
+        "lastMessageSenderId": { "type": "string" },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "unreadCount": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pairId", "participants", "active", "lastMessageText", "lastMessageSenderId", "lastMessageAt", "unreadCount", "createdAt", "updatedAt"]
+    },
+    "RcMessage": {
+      "title": "RcMessage",
+      "description": "Individual message inside an active mutually-connected 1:1 conversation.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "type": { "type": "string", "enum": ["text"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["sent", "delivered", "read"] },
+        "reactions": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "type", "text", "status", "reactions", "createdAt"]
+    },
+    "RcNotification": {
+      "title": "RcNotification",
+      "description": "In-app notification record readable only by recipientUid.",
+      "type": "object",
+      "properties": {
+        "recipientUid": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "type": { "type": "string", "enum": ["connection_request", "connection_accepted", "message"] },
+        "refId": { "type": "string", "maxLength": 128 },
+        "text": { "type": "string", "maxLength": 200 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientUid", "actorUid", "type", "refId", "text", "read", "createdAt", "updatedAt"]
+    },
+    "RcBlockRecord": {
+      "title": "RcBlockRecord",
+      "description": "User block record keyed by blockerUid_blockedUid.",
+      "type": "object",
+      "properties": {
+        "blockerUid": { "type": "string" },
+        "blockedUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["blockerUid", "blockedUid", "createdAt"]
+    },
+    "RcReport": {
+      "title": "RcReport",
+      "description": "User safety report readable only by moderators and admins.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string" },
+        "targetUid": { "type": "string" },
+        "category": { "type": "string", "enum": ["spam", "harassment", "fake_profile", "inappropriate", "other"] },
+        "reason": { "type": "string", "maxLength": 500 },
+        "refId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["open", "reviewing", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "targetUid", "category", "reason", "refId", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/public_donors/{donorId}": {
+      "schema": { "$ref": "#/entities/PublicDonor" },
+      "description": "Publicly searchable active blood donors with optional phone only when donor gave publicPhoneConsent."
+    },
+    "/donor_private/{donorId}": {
+      "schema": { "$ref": "#/entities/DonorPrivate" },
+      "description": "Private donor PII and consent flags accessible only to moderators/admins."
+    },
+    "/blood_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/BloodRequest" },
+      "description": "Immediately published blood requests (without requester mobile numbers)."
+    },
+    "/blood_request_contacts/{requestId}": {
+      "schema": { "$ref": "#/entities/BloodRequestContact" },
+      "description": "Private requester phone numbers accessible only to moderators/admins."
+    },
+    "/donor_dedupe/{lockId}": {
+      "schema": { "$ref": "#/entities/DedupeLock" },
+      "description": "Write-only SHA-256 uniqueness locks preventing duplicate donor registrations per canonical mobile."
+    },
+    "/request_dedupe/{lockId}": {
+      "schema": { "$ref": "#/entities/DedupeLock" },
+      "description": "Write-only SHA-256 uniqueness locks preventing duplicate blood requests per (canonical mobile, bloodGroup, requiredDate)."
+    },
+    "/user_roles/{uid}": {
+      "schema": { "$ref": "#/entities/UserRole" },
+      "description": "Admin-managed RBAC table for multiple moderators and admins."
+    },
+    "/rc_usernames/{username}": {
+      "schema": { "$ref": "#/entities/RcUsername" },
+      "description": "Unique lowercase username reservation locks for RC Connect."
+    },
+    "/rc_public_profiles/{uid}": {
+      "schema": { "$ref": "#/entities/RcPublicProfile" },
+      "description": "Authenticated-only public profiles for RC Connect."
+    },
+    "/rc_private_profiles/{uid}": {
+      "schema": { "$ref": "#/entities/RcPrivateProfile" },
+      "description": "Strictly owner-only private personal data for RC Connect."
+    },
+    "/rc_location_index/{uid}": {
+      "schema": { "$ref": "#/entities/RcLocationIndex" },
+      "description": "Coarse ~2.2 km integer grid cells for RC Connect Nearby discovery."
+    },
+    "/rc_connection_requests/{pairId}": {
+      "schema": { "$ref": "#/entities/RcConnectionRequest" },
+      "description": "Deterministic pair-keyed connection requests."
+    },
+    "/rc_connections/{pairId}": {
+      "schema": { "$ref": "#/entities/RcConnection" },
+      "description": "Mutual connections created atomically on request acceptance."
+    },
+    "/rc_conversations/{pairId}": {
+      "schema": { "$ref": "#/entities/RcConversation" },
+      "description": "Private 1:1 conversations between mutually connected users."
+    },
+    "/rc_conversations/{pairId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/RcMessage" },
+      "description": "Text messages inside an active mutually-connected conversation."
+    },
+    "/rc_notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/RcNotification" },
+      "description": "Recipient-only in-app notifications with deterministic event IDs (req_<pairId>_<actorUid>, acc_<pairId>_<actorUid>, msg_<pairId>_<messageId>)."
+    },
+    "/rc_blocks/{blockId}": {
+      "schema": { "$ref": "#/entities/RcBlockRecord" },
+      "description": "User block records enforcing interaction restrictions."
+    },
+    "/rc_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/RcReport" },
+      "description": "Moderator-only safety reports submitted by RC Connect users."
+    }
+  }
+}
