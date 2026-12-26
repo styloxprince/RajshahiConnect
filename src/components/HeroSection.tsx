@@ -1,9 +1,4 @@
-import { ArrowRight, Search, X } from 'lucide-react';
-import {
-  ALL_SERVICES,
-  HERO_SHORTCUTS,
-  type ServiceItem,
-} from '../data/rajshahiData';
+import { ALL_SERVICES, type ServiceItem } from '../data/rajshahiData';
 import { ServiceIcon } from './ServiceIcon';
 
 interface HeroSectionProps {
@@ -14,14 +9,25 @@ interface HeroSectionProps {
   onSearchChange?: (value: string) => void;
 }
 
-export function HeroSection({
-  onExploreServices,
-  onFocusSearch,
-  onSelectService,
-  searchQuery = '',
-  onSearchChange,
-}: HeroSectionProps) {
-  const handleShortcut = (serviceId: string) => {
+const HERO_FEATURED_SERVICES = [
+  {
+    id: 'hero-blood',
+    serviceId: 'blood-donation',
+    title: 'ব্লাড ডোনার খুঁজুন',
+    subtitle: 'জরুরি রক্তদান',
+    icon: 'droplets' as const,
+  },
+  {
+    id: 'hero-connect',
+    serviceId: 'rc-connect',
+    title: 'Connect People',
+    subtitle: 'অচেনা থেকে আপন।',
+    icon: 'heart-handshake' as const,
+  },
+];
+
+export function HeroSection({ onSelectService }: HeroSectionProps) {
+  const handleSelect = (serviceId: string) => {
     const found = ALL_SERVICES.find((item) => item.id === serviceId);
     if (found) onSelectService(found);
   };
@@ -29,119 +35,70 @@ export function HeroSection({
   return (
     <section
       id="top"
-      className="border-b border-[#F2E4E6] bg-[linear-gradient(135deg,#FFFFFF_0%,#FFF7F7_52%,#FDEBED_100%)]"
+      className="flex min-h-[calc(100svh-56px)] flex-col overflow-hidden border-b border-[#F2E4E6] bg-[linear-gradient(135deg,#FFFFFF_0%,#FFF7F7_52%,#FDEBED_100%)] md:min-h-[calc(100svh-68px)]"
       aria-label="রাজশাহী কানেক্ট হিরো সেকশন"
     >
-      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 md:py-12 lg:px-8 lg:py-16">
-        <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-12 md:gap-10 lg:gap-12">
-          {/* LEFT: Eyebrow, Bengali Headline, Subtitle & CTAs */}
-          <div className="md:col-span-6">
-            <p className="text-[13px] font-semibold text-[#C90016] sm:text-[14px]">
-              রাজশাহীর জন্য একটি স্মার্ট প্ল্যাটফর্ম
-            </p>
+      <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col justify-start px-4 pt-1 pb-0 sm:px-6 md:justify-end md:pt-2 lg:px-8">
+        <div className="flex flex-1 flex-col gap-3 md:grid md:flex-none md:grid-cols-12 md:items-end md:gap-6 lg:gap-8">
+          {/* LEFT on desktop / BOTTOM on mobile: Eyebrow, Headline, Subtitle & 2 Square Service Cards */}
+          <div className="order-2 flex flex-1 flex-col justify-between pb-6 text-center md:order-1 md:col-span-5 md:block md:self-start md:pt-8 md:pb-10 md:text-left lg:pt-12 lg:pb-12">
+            <div>
+              <p className="text-[13.5px] font-semibold text-[#C90016] sm:text-[15px]">
+                রাজশাহীর জন্য একটি স্মার্ট প্ল্যাটফর্ম
+              </p>
 
-            <h1 className="mt-2.5 text-[28px] leading-[1.16] font-bold tracking-tight text-[#18181B] sm:text-[36px] lg:mt-3 lg:text-[48px]">
-              রাজশাহী এখন{' '}
-              <span className="text-[#C90016] md:block">আপনার হাতেই!</span>
-            </h1>
+              <h1 className="mt-2 text-[36px] leading-[1.12] font-bold tracking-tight text-[#18181B] sm:text-[44px] md:text-[46px] lg:mt-2.5 lg:text-[56px] xl:text-[62px]">
+                রাজশাহী এখন{' '}
+                <span className="block text-[#C90016]">আপনার হাতেই!</span>
+              </h1>
 
-            <p className="mt-2.5 max-w-[42ch] text-[14.5px] leading-[1.6] text-[#52525B] sm:text-[16px] lg:mt-4">
-              সেবা, ব্যবসা, সংবাদ ও কমিউনিটির সবকিছু এক প্ল্যাটফর্মে।
-            </p>
-
-            <div className="mt-5 flex items-center gap-2.5 sm:gap-3 lg:mt-7">
-              <button
-                type="button"
-                onClick={onExploreServices}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#C90016] px-4 py-2.5 text-[14px] font-semibold whitespace-nowrap text-white transition-colors duration-150 hover:bg-[#A80012] sm:flex-initial sm:px-6 sm:text-[15px]"
-              >
-                এখনই ব্যবহার করুন
-                <ArrowRight className="h-4 w-4 shrink-0" strokeWidth={2} />
-              </button>
-
-              <button
-                type="button"
-                onClick={onFocusSearch}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-[#EBCAD0] bg-white px-4 py-2.5 text-[14px] font-semibold whitespace-nowrap text-[#C90016] transition-colors duration-150 hover:border-[#C90016] hover:bg-[#FFF7F7] sm:flex-initial sm:px-5 sm:text-[15px]"
-              >
-                <Search className="h-4 w-4 shrink-0" strokeWidth={1.9} />
-                সার্ভিস খুঁজুন
-              </button>
+              <p className="mx-auto mt-2.5 max-w-[38ch] text-[15px] leading-[1.6] text-[#52525B] sm:text-[16.5px] md:mx-0 lg:mt-3.5">
+                রাজশাহীর প্রয়োজনীয় সকল সেবা এখন এক জায়গায়
+              </p>
             </div>
-          </div>
 
-          {/* RIGHT: 2x2 Quick Service Cards */}
-          <div className="md:col-span-6">
-            <div className="grid grid-cols-2 gap-3 sm:gap-4">
-              {HERO_SHORTCUTS.map((item) => (
+            {/* 2 Square Service Cards: ব্লাড ডোনার খুঁজুন & Connect People */}
+            <div className="mx-auto mt-10 grid w-full max-w-[310px] grid-cols-2 gap-3 sm:max-w-[330px] sm:gap-3.5 md:mx-0 md:mt-16 lg:mt-20 xl:mt-24">
+              {HERO_FEATURED_SERVICES.map((item) => (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => handleShortcut(item.serviceId)}
-                  className="group flex min-h-[96px] flex-col items-start justify-between rounded-2xl border border-[#EFE3E5] bg-white p-4 text-left shadow-[0_6px_24px_rgba(24,24,27,0.04)] transition-colors duration-150 hover:border-[#C90016]/45 sm:min-h-[124px] sm:p-5 lg:min-h-[132px]"
+                  onClick={() => handleSelect(item.serviceId)}
+                  className="group flex aspect-square flex-col items-center justify-center rounded-2xl border border-[#EFE3E5] bg-white p-3.5 text-center shadow-[0_8px_24px_rgba(24,24,27,0.05)] transition-colors duration-150 hover:border-[#C90016]/50 hover:bg-[#FFFBFB] sm:p-4"
                 >
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#F3DCE0] bg-[#FFF7F7] text-[#C90016] transition-colors duration-150 group-hover:bg-[#C90016] group-hover:text-white sm:h-11 sm:w-11">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#F3DCE0] bg-[#FFF7F7] text-[#C90016] transition-colors duration-150 group-hover:bg-[#C90016] group-hover:text-white sm:h-12 sm:w-12">
                     <ServiceIcon
                       name={item.icon}
-                      className="h-5 w-5"
-                      strokeWidth={1.7}
+                      className="h-5 w-5 sm:h-6 sm:w-6"
+                      strokeWidth={1.8}
                     />
                   </span>
 
-                  <div className="mt-3 sm:mt-4">
-                    <h2 className="text-[14.5px] leading-[1.3] font-bold text-[#18181B] transition-colors group-hover:text-[#C90016] sm:text-[16px]">
-                      {item.title}
-                    </h2>
-                    <p className="mt-0.5 text-[12px] leading-[1.35] text-[#71717A] sm:text-[13px]">
-                      {item.subtitle}
-                    </p>
-                  </div>
+                  <h2 className="mt-3 text-[13.5px] leading-[1.25] font-bold text-[#18181B] transition-colors group-hover:text-[#C90016] sm:text-[14.5px]">
+                    {item.title}
+                  </h2>
+                  <p className="mt-1 text-[11px] leading-[1.25] text-[#71717A] sm:text-[12px]">
+                    {item.subtitle}
+                  </p>
                 </button>
               ))}
             </div>
           </div>
+
+          {/* RIGHT on desktop / TOP on mobile: Larger Uploaded Promotional Character Artwork */}
+          <div className="order-1 flex justify-center md:order-2 md:col-span-7 md:justify-end">
+            <img
+              src="/assets/aistudio/____________7cd8f36f.png"
+              alt="রাজশাহী কানেক্ট অ্যাপ ও সেবাসমূহ — Blood Donor, Book a Rider, Connect People, Rajshahi Shop"
+              width={1080}
+              height={1080}
+              loading="eager"
+              decoding="async"
+              className="-mt-6 h-auto max-h-[54svh] w-auto max-w-full object-contain object-bottom sm:max-h-[58svh] md:-mt-8 md:max-h-[86vh] lg:-mt-12 lg:max-h-[94vh] xl:max-h-[98vh]"
+            />
+          </div>
         </div>
       </div>
-
-      {/* Mobile immediate search bar right after the hero */}
-      {onSearchChange && (
-        <div className="border-t border-[#F2E4E6] bg-white px-4 py-3 md:hidden">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              onExploreServices();
-            }}
-            className="relative"
-          >
-            <label htmlFor="mobile-hero-search" className="sr-only">
-              সার্ভিস খুঁজুন
-            </label>
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#71717A]"
-              strokeWidth={1.9}
-            />
-            <input
-              id="mobile-hero-search"
-              type="search"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="সেবা খুঁজুন (রক্তদান, রাইড, ফুড, চাকরি...)"
-              autoComplete="off"
-              className="h-[44px] w-full rounded-xl border border-[#DFDBD5] bg-[#FAF9F7] pr-10 pl-10 text-[14px] text-[#18181B] placeholder:text-[#71717A] transition-colors focus:border-[#C90016] focus:bg-white focus:outline-none"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => onSearchChange('')}
-                className="absolute top-1/2 right-1 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-[#71717A] hover:bg-[#EFECE8] hover:text-[#18181B]"
-                aria-label="সার্চ মুছে ফেলুন"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </form>
-        </div>
-      )}
     </section>
   );
 }

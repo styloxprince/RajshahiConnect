@@ -1,13 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, BellRing, Volume2, VolumeX, X } from 'lucide-react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { RcAccountSecuritySection } from './components/RcAccountSecuritySection';
 import { RcAuthGate, type RcAuthMode } from './components/RcAuthGate';
+import { RcAvatar } from './components/RcAvatar';
 import { RcEmailVerifyGate } from './components/RcEmailVerifyGate';
 import { RcLayout } from './components/RcLayout';
 import { RcNotificationCenter } from './components/RcNotificationCenter';
 import { RcUserProfileModal } from './components/RcUserProfileModal';
+import {
+  detectNewIncomingMessages,
+  getBrowserNotificationPermission,
+  isChatSoundEnabled,
+  playIncomingMessageSound,
+  requestBrowserNotificationPermission,
+  setChatSoundEnabled,
+  showBrowserChatNotification,
+  unlockMessageAudio,
+  type ConversationSnapshot,
+} from './utils/rcMessageAlert';
+import { getOtherParticipant } from './utils/rcHelpers';
 import {
   ensureRcAuthPersistence,
   isGoogleOnlyUser,
@@ -23,6 +36,7 @@ import {
   markRcNotificationRead,
   subscribeMyNotifications,
 } from './services/rcNotificationService';
+import { registerRcPushToken } from './services/rcPushService';
 import { getPublicProfile, getPublicProfilesByIds, touchPresence } from './services/rcProfileService';
 import type {
   RcConnectionRequest,
@@ -66,14 +80,86 @@ export default function RcConnectApp() {
     pendingRequest: RcConnectionRequest | null;
     notifId?: string;
   } | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => isChatSoundEnabled());
+  const [browserNotifPerm, setBrowserNotifPerm] = useState<
+    NotificationPermission | 'unsupported'
+  >(() => getBrowserNotificationPermission());
+  const [chatToast, setChatToast] = useState<{
+    id: string;
+    conversationId: string;
+    senderUid: string;
+    text: string;
+  } | null>(null);
   // Incremented after user.reload() or credential linking so provider/verified state re-renders immediately.
   const [, setAuthRevision] = useState(0);
   const [showInlineMigration, setShowInlineMigration] = useState(false);
 
   const prevUidRef = useRef<string | null>(null);
+  const convSnapshotsRef = useRef<Map<string, ConversationSnapshot>>(new Map());
+  const convInitLoadedRef = useRef(false);
+  const toastTimerRef = useRef<number | null>(null);
+  const activeChatIdRef = useRef<string | null>(null);
+  const soundEnabledRef = useRef(soundEnabled);
+  const notifProfilesRef = useRef(notifProfiles);
+
+  soundEnabledRef.current = soundEnabled;
+  notifProfilesRef.current = notifProfiles;
+
+  const activeChatMatch = location.pathname.match(/^\/connect\/chats\/([^/]+)/);
+  activeChatIdRef.current = activeChatMatch ? decodeURIComponent(activeChatMatch[1]) : null;
 
   const bumpAuthRevision = () => setAuthRevision((r) => r + 1);
   const retryNotifications = () => setNotifRetryKey((k) => k + 1);
+
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    setChatSoundEnabled(next);
+    if (next) {
+      unlockMessageAudio();
+      playIncomingMessageSound(true);
+    }
+  };
+
+  const handleEnableBrowserNotifs = async () => {
+    const result = await requestBrowserNotificationPermission();
+    setBrowserNotifPerm(result);
+    if (result === 'granted') {
+      const pushStatus = await registerRcPushToken({ force: true });
+      if (pushStatus === 'registered') {
+        setNotifFeedback({
+          type: 'ok',
+          text: 'ব্যাকগ্রাউন্ড পুশ নোটিফিকেশন চালু হয়েছে।',
+        });
+      }
+    }
+  };
+
+  // Unlock Web Audio on first user interaction so incoming chimes play without autoplay rejection
+  useEffect(() => {
+    const unlock = () => unlockMessageAudio();
+    window.addEventListener('pointerdown', unlock, { once: true, passive: true });
+    window.addEventListener('keydown', unlock, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Dismiss toast when user opens that exact conversation
+  useEffect(() => {
+    if (chatToast && activeChatIdRef.current === chatToast.conversationId) {
+      setChatToast(null);
+    }
+  }, [location.pathname, chatToast]);
 
   useEffect(() => {
     void ensureRcAuthPersistence();
@@ -115,6 +201,9 @@ export default function RcConnectApp() {
       setNotifProfiles({});
       setNotifDrawerOpen(false);
       setInspectedUser(null);
+      setChatToast(null);
+      convSnapshotsRef.current = new Map();
+      convInitLoadedRef.current = false;
       setProfileLoading(false);
       setShowInlineMigration(false);
       return;
@@ -148,10 +237,69 @@ export default function RcConnectApp() {
     if (!user || !profile || needsEmailVerification) return;
 
     setConversationsLoading(true);
+    convInitLoadedRef.current = false;
+    convSnapshotsRef.current = new Map();
     const unsub = subscribeMyConversations(
       (rows) => {
+        const { incoming, nextSnapshots } = detectNewIncomingMessages({
+          prevSnapshots: convSnapshotsRef.current,
+          nextConversations: rows,
+          myUid: user.uid,
+          isInitialLoad: !convInitLoadedRef.current,
+        });
+        convSnapshotsRef.current = nextSnapshots;
+        convInitLoadedRef.current = true;
+
         setConversations(rows);
         setConversationsLoading(false);
+
+        if (incoming.length > 0) {
+          const latest = incoming[0];
+          const senderUid = getOtherParticipant(latest.participants, user.uid);
+          const previewText = latest.lastMessageText || 'নতুন একটি বার্তা পাঠিয়েছেন।';
+
+          if (soundEnabledRef.current) {
+            playIncomingMessageSound();
+          }
+
+          if (senderUid && !notifProfilesRef.current[senderUid]) {
+            void getPublicProfilesByIds([senderUid])
+              .then((fetched) => {
+                if (Object.keys(fetched).length > 0) {
+                  setNotifProfiles((prev) => ({ ...prev, ...fetched }));
+                }
+              })
+              .catch(() => {});
+          }
+
+          const isViewingSameChat =
+            activeChatIdRef.current === latest.id &&
+            document.visibilityState === 'visible';
+
+          if (!isViewingSameChat) {
+            setChatToast({
+              id: `${latest.id}_${latest.lastMessageId || latest.lastMessageAtMs}`,
+              conversationId: latest.id,
+              senderUid,
+              text: previewText,
+            });
+            if (toastTimerRef.current !== null) {
+              window.clearTimeout(toastTimerRef.current);
+            }
+            toastTimerRef.current = window.setTimeout(() => {
+              setChatToast(null);
+            }, 6000);
+          }
+
+          const senderName =
+            notifProfilesRef.current[senderUid]?.displayName || 'Connect People সদস্য';
+          showBrowserChatNotification({
+            title: senderName,
+            body: previewText,
+            tag: `rc-chat-${latest.id}`,
+            onClick: () => navigate(`/connect/chats/${encodeURIComponent(latest.id)}`),
+          });
+        }
       },
       () => setConversationsLoading(false),
     );
@@ -213,6 +361,13 @@ export default function RcConnectApp() {
     );
     return () => unsub();
   }, [user, profile?.uid, needsEmailVerification, notifRetryKey]);
+
+  // Silently sync FCM device push token whenever permission is already granted.
+  useEffect(() => {
+    if (!user || !profile || needsEmailVerification) return;
+    if (browserNotifPerm !== 'granted') return;
+    void registerRcPushToken();
+  }, [user?.uid, profile?.uid, needsEmailVerification, browserNotifPerm]);
 
   // Fetch actor/sender profiles for Notification Center drawer cleanly
   useEffect(() => {
@@ -613,16 +768,47 @@ export default function RcConnectApp() {
             className="flex h-full w-full max-w-md flex-col border-l border-[#E7E4DF] bg-[#FAF9F7] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#E7E4DF] bg-white px-5 py-4">
+            <div className="flex items-center justify-between gap-2 border-b border-[#E7E4DF] bg-white px-5 py-3.5">
               <h2 className="text-[17px] font-bold text-[#18181B]">নোটিফিকেশন</h2>
-              <button
-                type="button"
-                onClick={() => setNotifDrawerOpen(false)}
-                aria-label="নোটিফিকেশন বন্ধ করুন"
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#52525B] hover:bg-[#F4F2EF] hover:text-[#18181B]"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleToggleSound}
+                  aria-label={soundEnabled ? 'চ্যাট সাউন্ড বন্ধ করুন' : 'চ্যাট সাউন্ড চালু করুন'}
+                  title={soundEnabled ? 'চ্যাট সাউন্ড চালু আছে' : 'চ্যাট সাউন্ড বন্ধ আছে'}
+                  className={`flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${
+                    soundEnabled
+                      ? 'bg-[#FDF2F3] text-[#C90016]'
+                      : 'text-[#71717A] hover:bg-[#F4F2EF] hover:text-[#18181B]'
+                  }`}
+                >
+                  {soundEnabled ? (
+                    <Volume2 className="h-[18px] w-[18px]" />
+                  ) : (
+                    <VolumeX className="h-[18px] w-[18px]" />
+                  )}
+                </button>
+                {browserNotifPerm === 'default' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleEnableBrowserNotifs()}
+                    aria-label="ব্রাউজার নোটিফিকেশন চালু করুন"
+                    title="ব্রাউজার নোটিফিকেশন চালু করুন"
+                    className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#E7E4DF] px-2.5 text-[12px] font-semibold text-[#18181B] hover:border-[#C90016] hover:text-[#C90016]"
+                  >
+                    <BellRing className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">চালু করুন</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setNotifDrawerOpen(false)}
+                  aria-label="নোটিফিকেশন বন্ধ করুন"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg text-[#52525B] hover:bg-[#F4F2EF] hover:text-[#18181B]"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
             </div>
             <div className="flex-1 overflow-y-auto p-4 sm:p-5">
               <RcNotificationCenter
@@ -664,6 +850,47 @@ export default function RcConnectApp() {
           onDeclineRequest={(req) => void handleDeclineFromNotif(req, inspectedUser.notifId)}
         />
       )}
+      {chatToast && (() => {
+        const sender = notifProfiles[chatToast.senderUid];
+        const senderName = sender?.displayName || 'নতুন বার্তা';
+        return (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed top-16 right-4 left-4 z-[70] mx-auto max-w-sm sm:left-auto sm:mx-0 sm:w-full"
+          >
+            <div className="flex items-start gap-3 rounded-2xl border border-[#EFE3E5] bg-white p-3.5 shadow-xl">
+              <button
+                type="button"
+                onClick={() => {
+                  const convId = chatToast.conversationId;
+                  setChatToast(null);
+                  navigate(`/connect/chats/${encodeURIComponent(convId)}`);
+                }}
+                className="flex min-w-0 flex-1 items-start gap-3 text-left"
+              >
+                <RcAvatar name={senderName} src={sender?.photoUrl} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13.5px] font-bold text-[#18181B]">
+                    {senderName}
+                  </p>
+                  <p className="mt-0.5 line-clamp-2 text-[12.5px] leading-[1.45] text-[#52525B]">
+                    {chatToast.text}
+                  </p>
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setChatToast(null)}
+                aria-label="নোটিফিকেশন সরান"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#71717A] hover:bg-[#F4F2EF] hover:text-[#18181B]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        );
+      })()}
     </RcLayout>
   );
 }

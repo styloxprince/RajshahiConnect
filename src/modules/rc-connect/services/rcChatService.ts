@@ -22,6 +22,7 @@ import {
 } from '../types';
 import { getOtherParticipant } from '../utils/rcHelpers';
 import { makeMessageNotificationId } from './rcNotificationService';
+import { triggerRcPushForNotification } from './rcPushService';
 
 function requireUid(): string {
   const uid = auth.currentUser?.uid;
@@ -156,12 +157,9 @@ export async function sendTextMessage(params: {
     [`unreadCount.${otherUid}`]: increment(1),
     updatedAt: serverTimestamp(),
   });
+  const notifId = makeMessageNotificationId(params.conversation.id, msgRef.id);
   batch.set(
-    doc(
-      db,
-      'rc_notifications',
-      makeMessageNotificationId(params.conversation.id, msgRef.id),
-    ),
+    doc(db, 'rc_notifications', notifId),
     {
       recipientUid: otherUid,
       actorUid: myUid,
@@ -175,6 +173,7 @@ export async function sendTextMessage(params: {
   );
 
   await batch.commit();
+  triggerRcPushForNotification(notifId);
 }
 
 export async function markConversationRead(params: {

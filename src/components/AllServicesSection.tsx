@@ -1,5 +1,5 @@
 import { forwardRef } from 'react';
-import { ArrowRight, Search, X } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
   SERVICE_CATEGORIES,
@@ -27,11 +27,10 @@ export const AllServicesSection = forwardRef<HTMLInputElement, AllServicesSectio
       activeCategory,
       onCategoryChange,
       searchQuery,
-      onSearchChange,
       onClearSearch,
       onSelectService,
     },
-    searchInputRef,
+    _searchInputRef,
   ) => {
     const hasFilter = searchQuery.trim().length > 0 || activeCategory !== 'all';
 
@@ -51,9 +50,6 @@ export const AllServicesSection = forwardRef<HTMLInputElement, AllServicesSectio
               >
                 সকল সার্ভিস সমূহ
               </h2>
-              <p className="mt-1 text-[13.5px] text-[#52525B] sm:text-[15px]">
-                রাজশাহীর প্রয়োজনীয় সকল সেবা এখন এক জায়গায়
-              </p>
             </div>
 
             <button
@@ -66,42 +62,10 @@ export const AllServicesSection = forwardRef<HTMLInputElement, AllServicesSectio
             </button>
           </div>
 
-          {/* Easy-to-Access Inline Search + Category Filters */}
-          <div className="mt-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            {/* Compact accessible service search */}
-            <div className="relative w-full md:max-w-sm">
-              <label htmlFor="portal-service-search" className="sr-only">
-                সার্ভিস খুঁজুন
-              </label>
-              <Search
-                className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#71717A]"
-                strokeWidth={2}
-              />
-              <input
-                ref={searchInputRef}
-                id="portal-service-search"
-                type="search"
-                value={searchQuery}
-                onChange={(e) => onSearchChange(e.target.value)}
-                placeholder="সেবা খুঁজুন (রক্তদান, রাইড, ফুড, চাকরি...)"
-                autoComplete="off"
-                className="h-[42px] w-full rounded-xl border border-[#DFDBD5] bg-[#FAF9F7] pr-9 pl-10 text-[14px] text-[#18181B] placeholder:text-[#71717A] transition-colors focus:border-[#C90016] focus:bg-white focus:outline-none"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => onSearchChange('')}
-                  className="absolute top-1/2 right-1 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-[#71717A] hover:bg-[#EFECE8] hover:text-[#18181B]"
-                  aria-label="সার্চ মুছে ফেলুন"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-
-            {/* Category Filter Tabs */}
+          {/* Category Filter Tabs */}
+          <div className="mt-4">
             <div
-              className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-xl bg-[#F4F2EF] p-1"
+              className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-xl bg-[#F4F2EF] p-1 md:w-fit"
               role="tablist"
               aria-label="সেবার বিভাগ"
             >

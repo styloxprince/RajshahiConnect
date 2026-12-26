@@ -10,6 +10,7 @@ import { MobileBottomNav, type MobileTabId } from './components/MobileBottomNav'
 import { ModeratorPanelModal } from './components/ModeratorPanelModal';
 import { NewsEventsSection } from './components/NewsEventsSection';
 import { NewsPromoBanner } from './components/NewsPromoBanner';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { PreviewDrawer, type DrawerContent } from './components/PreviewDrawer';
 import { ALL_SERVICES, type ServiceCategory, type ServiceItem } from './data/rajshahiData';
 
@@ -94,8 +95,8 @@ function HomePage() {
   };
 
   const handleMobileTabSelect = (tab: MobileTabId) => {
-    if (tab === 'account') {
-      setDrawerContent({ type: 'account' });
+    if (tab === 'connect') {
+      navigate('/connect');
       return;
     }
     setActiveMobileTab(tab);
@@ -138,7 +139,6 @@ function HomePage() {
       {/* 1. HEADER */}
       <Header
         onFocusSearch={handleFocusSearch}
-        onOpenAccount={() => setDrawerContent({ type: 'account' })}
         onNavigate={scrollToSection}
       />
 
@@ -157,13 +157,7 @@ function HomePage() {
           }}
         />
 
-        {/* 3. FIRST ADVERTISEMENT BANNER (SLIM) */}
-        <AdBanner
-          variant="primary"
-          onAction={() => setDrawerContent({ type: 'business' })}
-        />
-
-        {/* 4. ALL SERVICES — MAIN DOMINANT SECTION */}
+        {/* 3. ALL SERVICES — MAIN DOMINANT SECTION */}
         <AllServicesSection
           ref={searchInputRef}
           services={filteredServices}
@@ -203,7 +197,6 @@ function HomePage() {
       <Footer
         onNavigate={scrollToSection}
         onOpenBusinessModal={() => setDrawerContent({ type: 'business' })}
-        onOpenAccount={() => setDrawerContent({ type: 'account' })}
       />
 
       {/* Mobile Fixed Bottom Navigation */}
@@ -237,23 +230,26 @@ function HomePage() {
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/" element={<HomePage />} />
-      <Route
-        path="/connect/*"
-        element={
-          <Suspense
-            fallback={
-              <div className="flex min-h-screen items-center justify-center bg-[#FAF9F7] text-[14px] font-medium text-[#52525B]">
-                RC Connect লোড হচ্ছে...
-              </div>
-            }
-          >
-            <RcConnectApp />
-          </Suspense>
-        }
-      />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <>
+      <Routes>
+        <Route path="/" element={<HomePage />} />
+        <Route
+          path="/connect/*"
+          element={
+            <Suspense
+              fallback={
+                <div className="flex min-h-screen items-center justify-center bg-[#FAF9F7] text-[14px] font-medium text-[#52525B]">
+                  RC Connect লোড হচ্ছে...
+                </div>
+              }
+            >
+              <RcConnectApp />
+            </Suspense>
+          }
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+      <OfflineIndicator />
+    </>
   );
 }

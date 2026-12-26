@@ -2,15 +2,22 @@ import { initializeApp } from 'firebase/app';
 import { ReCaptchaV3Provider, initializeAppCheck } from 'firebase/app-check';
 import { GoogleAuthProvider, getAuth } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
+export const firebaseConfig = {
+  apiKey: 'AIzaSyCeMbRcXEAi5SbvBBqyEXjH7kR8XTzOpws',
+  authDomain: 'rajshahiconnect-e8641.firebaseapp.com',
+  projectId: 'rajshahiconnect',
+  storageBucket: 'rajshahiconnect.firebasestorage.app',
+  messagingSenderId: '805774115353',
+  appId: '1:805774115353:web:b06b16fcb186a511ffa088',
+  measurementId: 'G-4YT74GRT8K',
+};
+
+export const app = initializeApp(firebaseConfig);
 
 // Firebase App Check activates only when a real reCAPTCHA v3 site key is configured.
 const recaptchaSiteKey =
-  (import.meta.env?.VITE_RECAPTCHA_SITE_KEY as string | undefined)?.trim() ||
-  firebaseConfig.recaptchaSiteKey?.trim() ||
-  '';
+  (import.meta.env?.VITE_RECAPTCHA_SITE_KEY as string | undefined)?.trim() || '';
 
 export const isAppCheckConfigured = Boolean(recaptchaSiteKey);
 
@@ -21,7 +28,15 @@ if (typeof window !== 'undefined' && isAppCheckConfigured) {
   });
 }
 
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const firestoreDatabaseId =
+  'ai-studio-rajshahiconnect-ad3cc8db-1304-4bda-8912-f87fa1e0b5d4';
+
+// Public Web Push certificate key (safe for browser clients; overridable via VITE_FIREBASE_VAPID_KEY).
+export const FIREBASE_VAPID_KEY =
+  (import.meta.env?.VITE_FIREBASE_VAPID_KEY as string | undefined)?.trim() ||
+  'BI8yviLxX8K722k5N7WSxlo58CWiEmN8thuMvVaRR-5zF006p3cwYfhB0o6WT-QKJzfSLqJFj3u81DJEtT4VikM';
+
+export const db = getFirestore(app, firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 

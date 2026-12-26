@@ -1,6 +1,6 @@
-import { Calendar, Home, LayoutGrid, Newspaper, User } from 'lucide-react';
+import { Calendar, HeartHandshake, Home, LayoutGrid, Newspaper } from 'lucide-react';
 
-export type MobileTabId = 'home' | 'services' | 'news' | 'events' | 'account';
+export type MobileTabId = 'home' | 'services' | 'connect' | 'news' | 'events';
 
 interface MobileBottomNavProps {
   activeTab: MobileTabId;
@@ -10,9 +10,9 @@ interface MobileBottomNavProps {
 const TABS: { id: MobileTabId; label: string; icon: typeof Home }[] = [
   { id: 'home', label: 'হোম', icon: Home },
   { id: 'services', label: 'সেবা', icon: LayoutGrid },
+  { id: 'connect', label: 'Connect', icon: HeartHandshake },
   { id: 'news', label: 'সংবাদ', icon: Newspaper },
   { id: 'events', label: 'ইভেন্ট', icon: Calendar },
-  { id: 'account', label: 'একাউন্ট', icon: User },
 ];
 
 export function MobileBottomNav({ activeTab, onSelectTab }: MobileBottomNavProps) {

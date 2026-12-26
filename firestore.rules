@@ -1315,5 +1315,55 @@ service cloud.firestore {
 
       allow delete: if isAdmin();
     }
+
+    // --- /rc_push_tokens/{uid}/devices/{tokenHash} ---
+    // Strictly owner-only FCM Web Push device tokens keyed by lowercase SHA-256 hash of token string.
+    function isValidRcPushToken(data, uid, tokenHash) {
+      return data.keys().hasAll(['uid', 'token', 'platform', 'userAgent', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'token', 'platform', 'userAgent', 'createdAt', 'updatedAt']) &&
+        data.uid == uid &&
+        isValidId(data.uid) &&
+        tokenHash is string &&
+        tokenHash.size() == 64 &&
+        tokenHash.matches('^[a-f0-9]{64}$') &&
+        data.token is string &&
+        data.token.size() >= 20 &&
+        data.token.size() <= 512 &&
+        tokenHash == hashing.sha256(data.token.toUtf8()).toHexString().lower() &&
+        data.platform is string &&
+        data.platform == 'web' &&
+        data.userAgent is string &&
+        data.userAgent.size() <= 200 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /rc_push_tokens/{uid}/devices/{tokenHash} {
+      allow get: if isSignedIn() && isValidId(uid) && isValidId(tokenHash) && request.auth.uid == uid;
+      allow list: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+
+      allow create: if isSignedIn() &&
+        isValidId(uid) &&
+        isValidId(tokenHash) &&
+        request.auth.uid == uid &&
+        isValidRcPushToken(incoming(), uid, tokenHash) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(uid) &&
+        isValidId(tokenHash) &&
+        request.auth.uid == uid &&
+        isValidRcPushToken(incoming(), uid, tokenHash) &&
+        incoming().uid == existing().uid &&
+        incoming().token == existing().token &&
+        incoming().platform == existing().platform &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['userAgent', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(uid) && isValidId(tokenHash) && request.auth.uid == uid;
+    }
   }
 }
+

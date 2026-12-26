@@ -1,9 +1,11 @@
 import { Bell, Search, User } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { BrandLogo } from './BrandLogo';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderProps {
   onFocusSearch: () => void;
-  onOpenAccount: () => void;
+  onOpenAccount?: () => void;
   onNavigate: (sectionId: string) => void;
   notificationBell?: {
     unreadCount: number;
@@ -63,10 +65,19 @@ export function Header({
               <span className="absolute right-0 bottom-1 left-0 h-[1.5px] origin-center scale-x-0 bg-[#C90016] transition-transform duration-150 group-hover:scale-x-100" />
             </button>
           ))}
+          <Link
+            to="/connect"
+            className="group relative py-2 text-[14.5px] font-medium whitespace-nowrap shrink-0 text-[#52525B] transition-colors duration-150 hover:text-[#C90016]"
+          >
+            Connect People
+            <span className="absolute right-0 bottom-1 left-0 h-[1.5px] origin-center scale-x-0 bg-[#C90016] transition-transform duration-150 group-hover:scale-x-100" />
+          </Link>
         </nav>
 
-        {/* Zone 3: Search Icon, Optional Notification Bell & Login/Account Button */}
+        {/* Zone 3: Install, Search Icon, Optional Notification Bell & Login/Account Button */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          <PWAInstallButton />
+
           <button
             type="button"
             onClick={onFocusSearch}
@@ -99,15 +110,17 @@ export function Header({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={onOpenAccount}
-            className="inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-full bg-[#C90016] px-3.5 py-2 text-[13.5px] font-semibold whitespace-nowrap text-white transition-colors duration-150 hover:bg-[#A80012] sm:px-4"
-          >
-            <User className="h-4 w-4 shrink-0" strokeWidth={2} />
-            <span className="hidden sm:inline">লগইন / অ্যাকাউন্ট</span>
-            <span className="sm:hidden">লগইন</span>
-          </button>
+          {onOpenAccount && (
+            <button
+              type="button"
+              onClick={onOpenAccount}
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-full bg-[#C90016] px-3.5 py-2 text-[13.5px] font-semibold whitespace-nowrap text-white transition-colors duration-150 hover:bg-[#A80012] sm:px-4"
+            >
+              <User className="h-4 w-4 shrink-0" strokeWidth={2} />
+              <span className="hidden sm:inline">লগইন / অ্যাকাউন্ট</span>
+              <span className="sm:hidden">লগইন</span>
+            </button>
+          )}
         </div>
       </div>
     </header>

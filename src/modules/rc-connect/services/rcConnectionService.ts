@@ -25,6 +25,7 @@ import {
   makeAcceptedNotificationId,
   makeRequestNotificationId,
 } from './rcNotificationService';
+import { triggerRcPushForNotification } from './rcPushService';
 
 function requireUid(): string {
   const uid = auth.currentUser?.uid;
@@ -205,8 +206,9 @@ export async function sendConnectionRequest(toUid: string, note = ''): Promise<v
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    const resendNotifId = makeRequestNotificationId(pairId, fromUid);
     batch.set(
-      doc(db, 'rc_notifications', makeRequestNotificationId(pairId, fromUid)),
+      doc(db, 'rc_notifications', resendNotifId),
       {
         recipientUid: toUid,
         actorUid: fromUid,
@@ -219,6 +221,7 @@ export async function sendConnectionRequest(toUid: string, note = ''): Promise<v
       },
     );
     await batch.commit();
+    triggerRcPushForNotification(resendNotifId);
     return;
   }
 
@@ -231,8 +234,9 @@ export async function sendConnectionRequest(toUid: string, note = ''): Promise<v
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  const reqNotifId = makeRequestNotificationId(pairId, fromUid);
   batch.set(
-    doc(db, 'rc_notifications', makeRequestNotificationId(pairId, fromUid)),
+    doc(db, 'rc_notifications', reqNotifId),
     {
       recipientUid: toUid,
       actorUid: fromUid,
@@ -245,6 +249,7 @@ export async function sendConnectionRequest(toUid: string, note = ''): Promise<v
     },
   );
   await batch.commit();
+  triggerRcPushForNotification(reqNotifId);
 }
 
 export async function acceptConnectionRequest(req: RcConnectionRequest): Promise<string> {
@@ -295,8 +300,9 @@ export async function acceptConnectionRequest(req: RcConnectionRequest): Promise
     });
   }
 
+  const accNotifId = makeAcceptedNotificationId(pairId, myUid);
   batch.set(
-    doc(db, 'rc_notifications', makeAcceptedNotificationId(pairId, myUid)),
+    doc(db, 'rc_notifications', accNotifId),
     {
       recipientUid: req.fromUid,
       actorUid: myUid,
@@ -310,6 +316,7 @@ export async function acceptConnectionRequest(req: RcConnectionRequest): Promise
   );
 
   await batch.commit();
+  triggerRcPushForNotification(accNotifId);
   return pairId;
 }
 

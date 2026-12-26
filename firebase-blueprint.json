@@ -449,6 +449,20 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["reporterUid", "targetUid", "category", "reason", "refId", "status", "createdAt"]
+    },
+    "RcPushToken": {
+      "title": "RcPushToken",
+      "description": "Owner-only Web Push (FCM) device token keyed by SHA-256 hash of the token string.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "token": { "type": "string", "minLength": 20, "maxLength": 512 },
+        "platform": { "type": "string", "enum": ["web"] },
+        "userAgent": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "token", "platform", "userAgent", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -523,6 +537,10 @@
     "/rc_reports/{reportId}": {
       "schema": { "$ref": "#/entities/RcReport" },
       "description": "Moderator-only safety reports submitted by RC Connect users."
+    },
+    "/rc_push_tokens/{uid}/devices/{tokenHash}": {
+      "schema": { "$ref": "#/entities/RcPushToken" },
+      "description": "Owner-only FCM device registration tokens for background push notifications."
     }
   }
 }

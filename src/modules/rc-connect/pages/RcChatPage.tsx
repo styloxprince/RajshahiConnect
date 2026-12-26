@@ -10,9 +10,17 @@ import {
   Send,
   Smile,
   UserMinus,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../../contexts/AuthContext';
+import {
+  isChatSoundEnabled,
+  playIncomingMessageSound,
+  setChatSoundEnabled,
+  unlockMessageAudio,
+} from '../utils/rcMessageAlert';
 import { RC_QUICK_EMOJIS } from '../constants';
 import { RcAvatar } from '../components/RcAvatar';
 import { RcReportModal } from '../components/RcReportModal';
@@ -52,6 +60,7 @@ export function RcChatPage() {
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => isChatSoundEnabled());
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -264,14 +273,41 @@ export function RcChatPage() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setMenuOpen((v) => !v)}
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-[#52525B] hover:bg-[#F4F2EF]"
-          aria-label="চ্যাট অপশন"
-        >
-          <MoreVertical className="h-4 w-4" />
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              const next = !soundEnabled;
+              setSoundEnabled(next);
+              setChatSoundEnabled(next);
+              if (next) {
+                unlockMessageAudio();
+                playIncomingMessageSound(true);
+              }
+            }}
+            aria-label={soundEnabled ? 'চ্যাট সাউন্ড বন্ধ করুন' : 'চ্যাট সাউন্ড চালু করুন'}
+            title={soundEnabled ? 'চ্যাট সাউন্ড চালু আছে' : 'চ্যাট সাউন্ড বন্ধ আছে'}
+            className={`flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${
+              soundEnabled
+                ? 'text-[#C90016] hover:bg-[#FDF2F3]'
+                : 'text-[#71717A] hover:bg-[#F4F2EF]'
+            }`}
+          >
+            {soundEnabled ? (
+              <Volume2 className="h-[18px] w-[18px]" />
+            ) : (
+              <VolumeX className="h-[18px] w-[18px]" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-[#52525B] hover:bg-[#F4F2EF]"
+            aria-label="চ্যাট অপশন"
+          >
+            <MoreVertical className="h-4 w-4" />
+          </button>
+        </div>
 
         {menuOpen && (
           <div className="absolute top-12 right-3 z-20 w-48 overflow-hidden rounded-xl border border-[#E7E4DF] bg-white shadow-lg">

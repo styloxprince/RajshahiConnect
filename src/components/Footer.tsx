@@ -4,7 +4,7 @@ import { BrandLogo } from './BrandLogo';
 interface FooterProps {
   onNavigate: (sectionId: string) => void;
   onOpenBusinessModal: () => void;
-  onOpenAccount: () => void;
+  onOpenAccount?: () => void;
 }
 
 const SOCIAL_LINKS = [
@@ -129,7 +129,7 @@ export function Footer({ onNavigate, onOpenBusinessModal, onOpenAccount }: Foote
                 <button
                   key={item.id}
                   type="button"
-                  onClick={onOpenAccount}
+                  onClick={() => (onOpenAccount ? onOpenAccount() : onNavigate('contact'))}
                   aria-label={item.label}
                   className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#C90016] transition-transform duration-150 hover:-translate-y-0.5 hover:bg-[#FDF2F3]"
                 >

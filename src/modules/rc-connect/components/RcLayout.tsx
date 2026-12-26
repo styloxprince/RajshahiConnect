@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { Compass, Home, MessageCircle, User } from 'lucide-react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { Header } from '../../../components/Header';
-import { useAuth } from '../../../contexts/AuthContext';
 
 interface RcLayoutProps {
   children: ReactNode;
@@ -27,7 +26,6 @@ export function RcLayout({
   fullBleed = false,
   notificationBell,
 }: RcLayoutProps) {
-  const { user } = useAuth();
   const navigate = useNavigate();
   const connectionBadge = unreadCount;
 
@@ -72,7 +70,6 @@ export function RcLayout({
       <Header
         onNavigate={handleMainNav}
         onFocusSearch={() => navigate('/#services')}
-        onOpenAccount={() => navigate(user ? '/connect/profile' : '/connect/login')}
         notificationBell={notificationBell}
       />
 

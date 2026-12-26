@@ -17,6 +17,7 @@ import {
   type User,
 } from 'firebase/auth';
 import { auth } from '../../../lib/firebase';
+import { removeCachedRcPushToken } from './rcPushService';
 
 let persistenceInitPromise: Promise<void> | null = null;
 
@@ -192,5 +193,6 @@ export async function linkEmailPasswordToCurrentUser(
 }
 
 export async function logoutRcAccount(): Promise<void> {
+  await removeCachedRcPushToken(auth.currentUser?.uid);
   await signOut(auth);
 }
