@@ -6,10 +6,12 @@ import { BloodRequestForm } from './BloodRequestForm';
 import { BloodRequestsList } from './BloodRequestsList';
 
 export type BloodModalTab = 'donor' | 'request' | 'search' | 'requests';
+export type BloodModalMode = 'full' | 'find-donors';
 
 interface BloodServiceModalProps {
   open: boolean;
   initialTab?: BloodModalTab;
+  mode?: BloodModalMode;
   onClose: () => void;
 }
 
@@ -23,15 +25,17 @@ const TABS: { id: BloodModalTab; label: string }[] = [
 export function BloodServiceModal({
   open,
   initialTab = 'donor',
+  mode = 'full',
   onClose,
 }: BloodServiceModalProps) {
   const [activeTab, setActiveTab] = useState<BloodModalTab>(initialTab);
+  const isFindDonorsOnly = mode === 'find-donors';
 
   useEffect(() => {
     if (open) {
-      setActiveTab(initialTab);
+      setActiveTab(isFindDonorsOnly ? 'request' : initialTab);
     }
-  }, [open, initialTab]);
+  }, [open, initialTab, isFindDonorsOnly]);
 
   useEffect(() => {
     if (!open) return;
@@ -61,7 +65,7 @@ export function BloodServiceModal({
         className="flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white md:max-w-xl md:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Compact fixed header + tabs */}
+        {/* Compact fixed header (+ tabs only in full Blood Donation view) */}
         <div className="shrink-0 border-b border-[#EFECE8] bg-white px-4 pt-2.5 pb-2.5 sm:px-5 sm:pt-3.5 sm:pb-3">
           <div className="mb-2 flex justify-center md:hidden" aria-hidden="true">
             <span className="h-1 w-9 rounded-full bg-[#DEDAD4]" />
@@ -76,7 +80,7 @@ export function BloodServiceModal({
                 id="blood-modal-title"
                 className="text-[17px] font-bold text-[#18181B]"
               >
-                রক্তদান সেবা
+                {isFindDonorsOnly ? 'রক্তদাতা খুঁজুন' : 'রক্তদান সেবা'}
               </h2>
             </div>
 
@@ -90,36 +94,44 @@ export function BloodServiceModal({
             </button>
           </div>
 
-          <div
-            className="mt-2.5 grid grid-cols-4 gap-1 rounded-lg bg-[#F4F2EF] p-0.5"
-            role="tablist"
-            aria-label="রক্তদান সেবা নির্বাচন"
-          >
-            {TABS.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`h-[34px] rounded-md px-1.5 text-[12px] font-semibold whitespace-nowrap transition-colors sm:text-[13px] ${
-                  activeTab === tab.id
-                    ? 'bg-white text-[#C90016] shadow-[0_1px_2px_rgba(24,24,27,0.06)]'
-                    : 'text-[#52525B] hover:text-[#18181B]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+          {!isFindDonorsOnly && (
+            <div
+              className="mt-2.5 grid grid-cols-4 gap-1 rounded-lg bg-[#F4F2EF] p-0.5"
+              role="tablist"
+              aria-label="রক্তদান সেবা নির্বাচন"
+            >
+              {TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`h-[34px] rounded-md px-1.5 text-[12px] font-semibold whitespace-nowrap transition-colors sm:text-[13px] ${
+                    activeTab === tab.id
+                      ? 'bg-white text-[#C90016] shadow-[0_1px_2px_rgba(24,24,27,0.06)]'
+                      : 'text-[#52525B] hover:text-[#18181B]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Compact scrollable body */}
         <div className="overflow-y-auto px-4 py-3.5 sm:px-5 sm:py-4">
-          {activeTab === 'donor' && <BloodDonorForm />}
-          {activeTab === 'request' && <BloodRequestForm />}
-          {activeTab === 'search' && <BloodDonorSearchList />}
-          {activeTab === 'requests' && <BloodRequestsList />}
+          {isFindDonorsOnly ? (
+            <BloodRequestForm />
+          ) : (
+            <>
+              {activeTab === 'donor' && <BloodDonorForm />}
+              {activeTab === 'request' && <BloodRequestForm />}
+              {activeTab === 'search' && <BloodDonorSearchList />}
+              {activeTab === 'requests' && <BloodRequestsList />}
+            </>
+          )}
         </div>
       </div>
     </div>

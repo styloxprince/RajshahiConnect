@@ -2,7 +2,11 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { AdBanner } from './components/AdBanner';
 import { AllServicesSection } from './components/AllServicesSection';
-import { BloodServiceModal, type BloodModalTab } from './components/BloodServiceModal';
+import {
+  BloodServiceModal,
+  type BloodModalMode,
+  type BloodModalTab,
+} from './components/BloodServiceModal';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
@@ -21,9 +25,14 @@ function HomePage() {
   const [activeCategory, setActiveCategory] = useState<ServiceCategory>('all');
   const [activeMobileTab, setActiveMobileTab] = useState<MobileTabId>('home');
   const [drawerContent, setDrawerContent] = useState<DrawerContent>(null);
-  const [bloodModal, setBloodModal] = useState<{ open: boolean; tab: BloodModalTab }>({
+  const [bloodModal, setBloodModal] = useState<{
+    open: boolean;
+    tab: BloodModalTab;
+    mode: BloodModalMode;
+  }>({
     open: false,
     tab: 'donor',
+    mode: 'full',
   });
   const [moderatorOpen, setModeratorOpen] = useState(false);
 
@@ -32,7 +41,7 @@ function HomePage() {
 
   const handleSelectService = (service: ServiceItem) => {
     if (service.id === 'blood-donation') {
-      setBloodModal({ open: true, tab: 'donor' });
+      setBloodModal({ open: true, tab: 'donor', mode: 'full' });
       return;
     }
     if (service.href) {
@@ -148,6 +157,9 @@ function HomePage() {
           onExploreServices={() => scrollToSection('services')}
           onFocusSearch={handleFocusSearch}
           onSelectService={handleSelectService}
+          onOpenFindDonors={() =>
+            setBloodModal({ open: true, tab: 'request', mode: 'find-donors' })
+          }
           searchQuery={searchQuery}
           onSearchChange={(val) => {
             setSearchQuery(val);
@@ -216,6 +228,7 @@ function HomePage() {
       <BloodServiceModal
         open={bloodModal.open}
         initialTab={bloodModal.tab}
+        mode={bloodModal.mode}
         onClose={() => setBloodModal((prev) => ({ ...prev, open: false }))}
       />
 

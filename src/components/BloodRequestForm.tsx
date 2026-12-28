@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { CheckCircle2 } from 'lucide-react';
 import { createBloodRequest } from '../services/bloodService';
 import {
@@ -14,6 +15,9 @@ interface BloodRequestFormProps {
   onSubmitted?: (record: BloodRequestSubmission) => void;
 }
 
+const SUCCESS_VISIBLE_MS = 3500;
+const SUCCESS_FADE_MS = 300;
+
 export function BloodRequestForm({ onSubmitted }: BloodRequestFormProps) {
   const [patientName, setPatientName] = useState('');
   const [bloodGroup, setBloodGroup] = useState<string>('');
@@ -24,7 +28,60 @@ export function BloodRequestForm({ onSubmitted }: BloodRequestFormProps) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState<BloodRequestSubmission | null>(null);
+
+  const [successOpen, setSuccessOpen] = useState(false);
+  const [successVisible, setSuccessVisible] = useState(false);
+  const [progressActive, setProgressActive] = useState(false);
+
+  const fadeTimerRef = useRef<number | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+
+  const clearTimers = () => {
+    if (fadeTimerRef.current !== null) {
+      window.clearTimeout(fadeTimerRef.current);
+      fadeTimerRef.current = null;
+    }
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => clearTimers();
+  }, []);
+
+  const dismissSuccessPopup = () => {
+    clearTimers();
+    setSuccessVisible(false);
+    closeTimerRef.current = window.setTimeout(() => {
+      setSuccessOpen(false);
+      setProgressActive(false);
+    }, SUCCESS_FADE_MS);
+  };
+
+  const triggerSuccessPopup = () => {
+    clearTimers();
+    setSuccessOpen(true);
+    setSuccessVisible(false);
+    setProgressActive(false);
+
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        setSuccessVisible(true);
+        setProgressActive(true);
+      });
+    });
+
+    fadeTimerRef.current = window.setTimeout(() => {
+      setSuccessVisible(false);
+    }, SUCCESS_VISIBLE_MS - SUCCESS_FADE_MS);
+
+    closeTimerRef.current = window.setTimeout(() => {
+      setSuccessOpen(false);
+      setProgressActive(false);
+    }, SUCCESS_VISIBLE_MS);
+  };
 
   const clearError = (field: string) => {
     setSubmitError(null);
@@ -34,6 +91,17 @@ export function BloodRequestForm({ onSubmitted }: BloodRequestFormProps) {
       delete next[field];
       return next;
     });
+  };
+
+  const resetForm = () => {
+    setPatientName('');
+    setBloodGroup('');
+    setHospitalLocation('');
+    setRequiredDate(getTodayIsoDate());
+    setBags(1);
+    setContactMobile('');
+    setErrors({});
+    setSubmitError(null);
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -77,7 +145,8 @@ export function BloodRequestForm({ onSubmitted }: BloodRequestFormProps) {
         submittedAt: new Date().toISOString(),
       };
 
-      setSubmitted(record);
+      resetForm();
+      triggerSuccessPopup();
       onSubmitted?.(record);
     } catch (err) {
       const message =
@@ -91,70 +160,8 @@ export function BloodRequestForm({ onSubmitted }: BloodRequestFormProps) {
     }
   };
 
-  const handleReset = () => {
-    setPatientName('');
-    setBloodGroup('');
-    setHospitalLocation('');
-    setRequiredDate(getTodayIsoDate());
-    setBags(1);
-    setContactMobile('');
-    setErrors({});
-    setSubmitError(null);
-    setSubmitted(null);
-  };
-
-  if (submitted) {
-    return (
-      <div className="space-y-3">
-        <div className="rounded-xl border border-[#E7E4DF] bg-[#FAF9F7] p-4">
-          <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-[#15803D]" strokeWidth={2} />
-            <p className="text-[15px] font-bold text-[#18181B]">
-              রক্তের অনুরোধ প্রকাশিত হয়েছে!
-            </p>
-          </div>
-          <p className="mt-1 text-[12.5px] text-[#52525B]">
-            আপনার অনুরোধ এখন তালিকায় দৃশ্যমান। আপনার মোবাইল নম্বর গোপন রাখা হয়েছে।
-          </p>
-
-          <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-[#E7E4DF] pt-3 text-[13px]">
-            <div>
-              <dt className="text-[#71717A]">রোগীর নাম</dt>
-              <dd className="font-semibold text-[#18181B]">{submitted.patientName}</dd>
-            </div>
-            <div>
-              <dt className="text-[#71717A]">গ্রুপ ও পরিমাণ</dt>
-              <dd className="font-bold text-[#C90016] tabular-nums">
-                {submitted.bloodGroup} · {submitted.bags} ব্যাগ
-              </dd>
-            </div>
-            <div className="col-span-2">
-              <dt className="text-[#71717A]">হাসপাতাল / স্থান</dt>
-              <dd className="font-medium text-[#18181B]">{submitted.hospitalLocation}</dd>
-            </div>
-            <div>
-              <dt className="text-[#71717A]">তারিখ</dt>
-              <dd className="font-medium text-[#18181B] tabular-nums">{submitted.requiredDate}</dd>
-            </div>
-            <div>
-              <dt className="text-[#71717A]">স্ট্যাটাস</dt>
-              <dd className="font-medium text-[#15803D]">সক্রিয়</dd>
-            </div>
-          </dl>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleReset}
-          className="inline-flex h-[42px] w-full items-center justify-center rounded-xl border border-[#DFDBD5] bg-white px-4 text-[14px] font-semibold text-[#18181B] transition-colors hover:bg-[#FAF9F7]"
-        >
-          নতুন অনুরোধ করুন
-        </button>
-      </div>
-    );
-  }
-
   return (
+    <>
     <form onSubmit={handleSubmit} noValidate className="space-y-3">
       {/* 1. Patient Name + 6. Contact Mobile on desktop / compact stacked on mobile */}
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
@@ -173,7 +180,7 @@ export function BloodRequestForm({ onSubmitted }: BloodRequestFormProps) {
               setPatientName(e.target.value);
               clearError('patientName');
             }}
-            placeholder="রোগীর পূর্ণ নাম"
+            placeholder="রোগীর নাম"
             aria-invalid={Boolean(errors.patientName)}
             className={`h-[40px] w-full rounded-lg border bg-white px-3 text-[14px] text-[#18181B] placeholder:text-[#71717A] transition-colors focus:outline-none ${
               errors.patientName
@@ -372,5 +379,48 @@ export function BloodRequestForm({ onSubmitted }: BloodRequestFormProps) {
         {isSubmitting ? 'পাঠানো হচ্ছে...' : 'রক্তের অনুরোধ পাঠান'}
       </button>
     </form>
+
+    {successOpen &&
+      typeof document !== 'undefined' &&
+      createPortal(
+        <div
+          className={`fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px] transition-opacity duration-300 ${
+            successVisible ? 'opacity-100' : 'opacity-0'
+          }`}
+          role="status"
+          aria-live="polite"
+          aria-modal="true"
+          onClick={dismissSuccessPopup}
+        >
+          <div
+            className={`relative w-full max-w-sm overflow-hidden rounded-2xl border border-[#E7E4DF] bg-white p-6 text-center shadow-2xl transition-all duration-300 ${
+              successVisible ? 'scale-100 opacity-100' : 'scale-95 opacity-0'
+            }`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#F0FDF4] text-[#15803D]">
+              <CheckCircle2 className="h-6 w-6" strokeWidth={2.2} />
+            </div>
+
+            <h3 className="mt-3.5 text-[17px] leading-snug font-bold text-[#18181B]">
+              অনুরোধ সফলভাবে জমা হয়েছে
+            </h3>
+
+            <p className="mt-2 text-[13.5px] leading-[1.6] text-[#52525B]">
+              আপনার রক্তের অনুরোধটি সফলভাবে প্রকাশিত হয়েছে। সম্ভাব্য রক্তদাতারা দ্রুত আপনার সাথে যোগাযোগ করবেন।
+            </p>
+
+            <div className="absolute right-0 bottom-0 left-0 h-1 bg-[#EFECE8]" aria-hidden="true">
+              <div
+                className={`h-full bg-[#15803D] transition-[width] duration-[3500ms] ease-linear ${
+                  progressActive ? 'w-0' : 'w-full'
+                }`}
+              />
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }
